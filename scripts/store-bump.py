@@ -408,7 +408,8 @@ def evaluate(app, policy):
             status = "error"
         elif missing:
             status = "arch-missing"
-        elif digest and img.digest and digest.split(":", 1)[-1] != img.digest.split(":", 1)[-1]:
+        elif (planned == img.tag and digest and img.digest
+              and digest.split(":", 1)[-1] != img.digest.split(":", 1)[-1]):
             status = "digest-moved"
         elif not img.digest:
             status = "unpinned"

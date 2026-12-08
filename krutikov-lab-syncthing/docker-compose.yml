@@ -1,0 +1,45 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      # Формат: <app-id>_<service>_1
+      APP_HOST: krutikov-lab-syncthing_server_1
+      APP_PORT: 8384
+      # Вход в GUI остаётся за логином Umbrel: Syncthing без пароля пускает
+      # менять настройки любого, кто дошёл до порта.
+
+  server:
+    # Multi-arch (amd64 + arm64 + armv7), проверен 08.12.2026:
+    # docker buildx imagetools inspect syncthing/syncthing:2.1.7
+    image: syncthing/syncthing:2.1.7@sha256:2b71da7c0d0a91a6ae5285ad079226fecc0a365d08b27720e1f7037b018f7546
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    environment:
+      # uid/gid 1000 — владелец app-data Umbrel (и hermes-контейнера),
+      # поэтому запись в /vault работает без chown и без root.
+      - PUID=1000
+      - PGID=1000
+      - HOME=/var/syncthing
+      - STHOMEDIR=/var/syncthing/config
+      # GUI слушает внутри контейнера, наружу его отдаёт app_proxy.
+      - STGUIADDRESS=0.0.0.0:8384
+    ports:
+      # Адрес для пиров: <tailscale-ip-umbrel>:22000.
+      - "22000:22000/tcp"
+      - "22000:22000/udp"
+      # Локальное обнаружение устройств в LAN.
+      - "21027:21027/udp"
+    volumes:
+      # Конфиг, ключи устройств, база индексов — бэкапить.
+      - ${APP_DATA_DIR}/data:/var/syncthing
+      # Хранилище LifeOS, которое видит агент Hermes (/opt/data в его контейнере).
+      # Путь на хосте можно переопределить переменной SYNC_VAULT_PATH.
+      - ${SYNC_VAULT_PATH:-/home/umbrel/umbrel/app-data/hermes-agent/data/hermes/repos/lifeos3.0}:/vault
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8384/rest/noauth/health"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 40s

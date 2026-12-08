@@ -1,0 +1,43 @@
+manifestVersion: 1
+id: krutikov-lab-syncthing
+category: files
+name: Syncthing
+version: "2.1.7"
+tagline: Двусторонняя синхронизация папок с телефоном и ноутбуком без облака
+icon: https://raw.githubusercontent.com/killeryStark/Krutikov-lab-store/master/krutikov-lab-syncthing/icon.png
+description: >-
+  Syncthing синхронизирует папки напрямую между устройствами: ни сервера-посредника,
+  ни аккаунта, ни квоты. Данные шифруются в транспорте (TLS), устройства
+  аутентифицируются по ключам, конфликтные копии сохраняются отдельными файлами.
+
+  В этом пакете приложение сразу смотрит в хранилище LifeOS:
+  /home/umbrel/umbrel/app-data/hermes-agent/data/hermes/repos/lifeos3.0
+  проброшено в контейнер как /vault, поэтому правки из Obsidian на телефоне
+  попадают в ту же папку, которую видит агент Hermes. Путь можно переопределить
+  переменной SYNC_VAULT_PATH в docker-compose приложения.
+
+  Порт 22000 (TCP+UDP) публикуется на хост, поэтому телефон цепляется напрямую
+  по Tailscale или локальной сети — пробрасывать порты на роутере не нужно.
+  GUI доступен через панель Umbrel (вход по паролю Umbrel).
+
+  Конфиг, ключи устройств и база индексов лежат в ${APP_DATA_DIR}/data и
+  переживают обновления. Ничего никуда не отправляется, кроме самих пиров.
+
+  Образ: syncthing/syncthing 2.1.7 (linux/amd64 + linux/arm64), digest
+  зафиксирован. Контейнер работает под uid 1000 — тем же, что владеет
+  файлами приложений Umbrel, поэтому права на /vault совпадают без chown.
+releaseNotes: >-
+  Первый релиз в сторе: Syncthing 2.1.7 с проброшенным хранилищем LifeOS в /vault,
+  публикацией 22000/TCP+UDP для синхронизации по Tailscale и входом в GUI
+  через панель Umbrel.
+developer: Syncthing Foundation
+website: https://syncthing.net
+dependencies: []
+repo: https://github.com/syncthing/syncthing
+support: https://forum.syncthing.net
+port: 8384
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: Krutikov Lab

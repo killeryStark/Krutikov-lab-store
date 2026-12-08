@@ -1,0 +1,13 @@
+{
+  "skip_apps": [
+    "krutikov-lab-vless-proxy"
+  ],
+  "ignore_images": [
+    "node:22-alpine",
+    "alpine/git:v2.54.0"
+  ],
+  "require_arch": [
+    "linux/amd64",
+    "linux/arm64"
+  ]
+}

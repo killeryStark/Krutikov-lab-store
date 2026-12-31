@@ -1,0 +1,47 @@
+manifestVersion: 1
+id: krutikov-lab-pixel-office
+category: productivity
+name: Pixel Office
+version: "1.0.0"
+tagline: Пиксельный офис агентов Hermes в стиле «Форс-мажоров»
+icon: https://raw.githubusercontent.com/killeryStark/Krutikov-lab-store/master/krutikov-lab-pixel-office/icon.png
+description: >-
+  Показывает агентов Hermes живыми пиксельными персонажами в офисе юридической фирмы
+  из «Форс-мажоров»: приёмная с вывеской Krutikov Lab, угловой кабинет Харви, отдельный
+  кабинет Донны, кабинет Луиса, буллпен с Рэйчел, Бенджамином и Катриной, переговорка,
+  библиотека, кухня с кофемашиной и коридор с баскетбольным кольцом.
+
+
+  Каждая фигура — реальный профиль Hermes (harvey-spektr, default, louis-litt, rachel-zain,
+  benjamin, katrina-bennet). Приложение читает только их SQLite-состояние
+  (/hermes/state.db и /hermes/profiles/<профиль>/state.db) и по свежести сессии решает,
+  кто «работает» (печатает за столом), кто «ждёт» (кофе/ожидание) и кто «офлайн».
+  Дочерние сессии (субагент, делегированный через delegate_task) появляются как стажёры
+  на горячих столах в буллпене. Данные — read-only, ничего не пишется.
+
+
+  Всё рисуется одним HTML + canvas без внешних спрайтов, шрифтов и сетевых запросов.
+  Работает в браузере через панель Umbrel (вход по паролю Umbrel), автообновление
+  каждые 3 секунды. Требуется установленный Hermes Agent: его каталог данных
+  /home/umbrel/umbrel/app-data/hermes-agent/data/hermes пробрасывается в контейнер
+  как /hermes (путь переопределяется переменной HERMES_DATA_PATH).
+
+
+  Образ: python:3.12-alpine (linux/amd64 + linux/arm64), digest зафиксирован.
+  Код при старте скачивается из тега store (pixel-office-1.0.0) и кэшируется
+  в ${APP_DATA_DIR}/data/code, поэтому обновление ставится кнопкой Update в Umbrel.
+releaseNotes: >-
+  Первый релиз: пиксельный офис агентов Hermes. Шесть именных персонажей, три горячих
+  стола для стажёров-субагентов, живая активность из state.db (работает / ждёт / офлайн),
+  читает данные read-only, работает без интернета.
+developer: Krutikov Lab
+website: https://krutikov-lab.ru
+dependencies: []
+repo: https://github.com/killeryStark/Krutikov-lab-store
+support: https://github.com/killeryStark/Krutikov-lab-store/issues
+port: 20132
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: Krutikov Lab

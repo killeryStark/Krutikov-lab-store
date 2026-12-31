@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лаборатория Крутикова — пиксельный офис</title>
+<link rel="icon" href="/static/logo-mark-28.png">
+<style>
+  :root{
+    --bg:#090711; --panel:#13101d; --panel2:#1a1627; --line:#2b2340;
+    --text:#ece7f7; --muted:#8f87a8; --accent:#b07cff;
+    --green:#4dbb6b; --gold:#d9a94a; --grey:#5c5670;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:
+      radial-gradient(1100px 500px at 50% -10%, #1a1330 0%, #090711 60%);
+    background-attachment:fixed;color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  body{padding:14px 14px 28px;max-width:1064px;margin:0 auto}
+  header{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:2px 2px 10px}
+  .brand{display:flex;gap:10px;align-items:center;min-width:0}
+  .brand img{width:30px;height:30px;image-rendering:pixelated;flex:0 0 auto}
+  .brand .t1{font-weight:800;letter-spacing:.14em;font-size:12px;color:#cfc4ea}
+  .brand .t2{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .clock{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted);white-space:nowrap}
+  .stage{position:relative;border:1px solid var(--line);border-radius:14px;background:#05040a;overflow:hidden;
+    box-shadow:0 12px 40px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.02)}
+  canvas{display:block;width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges;cursor:pointer}
+  .topbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}
+  .net{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .net i{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block}
+  .net.bad i{background:#b04a4a}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .legend b{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{display:flex;align-items:center;gap:9px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:8px 11px;color:inherit;cursor:pointer;text-align:left;font:inherit}
+  .chip:hover{border-color:#4a3d6b}
+  .chip.sel{border-color:var(--accent);background:var(--panel2)}
+  .chip .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  .chip .nm{font-weight:650;font-size:13px;line-height:1.15}
+  .chip .rl{font-size:11px;color:var(--muted);line-height:1.2}
+  .chip .st{font-size:10.5px;color:var(--muted);margin-top:1px}
+  #detail{margin-top:11px;font-size:12.5px;color:var(--muted);min-height:18px;line-height:1.45}
+  #detail b{color:var(--text);font-weight:600}
+  .hot{border-style:dashed}
+  @media (max-width:520px){ .brand .t2{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <img src="/static/logo-mark-28.png" alt="">
+    <div>
+      <div class="t1">ЛАБОРАТОРИЯ КРУТИКОВА · PIXEL OFFICE</div>
+      <div class="t2">Krutikov Lab — пиксельный офис агентов</div>
+    </div>
+  </div>
+  <div class="clock" id="clock">--:--:--</div>
+</header>
+
+<div class="stage"><canvas id="office" width="512" height="288"></canvas></div>
+
+<div class="topbar">
+  <div class="net" id="net"><i></i><span>связь с Гермесом…</span></div>
+  <div class="legend">
+    <span><b style="background:var(--green)"></b>работает</span>
+    <span><b style="background:var(--gold)"></b>ждёт</span>
+    <span><b style="background:var(--grey)"></b>офлайн</span>
+    <span><b style="background:#7d6ab0"></b>стажёр</span>
+  </div>
+</div>
+
+<div class="chips" id="chips"></div>
+<div id="detail"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   КАНВАС 512×288, «кукольный домик»: верхний ряд кабинетов, коридор,
+   нижний ряд — приёмная, буллпен, переговорка, библиотека.
+   ===================================================================== */
+const W = 512, H = 288;
+const cv = document.getElementById('office');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+let X = ctx;
+const R = (x, y, w, h, c) => { X.fillStyle = c; X.fillRect(x, y, w, h); };
+const hash = n => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
+
+const C = {
+  void: '#090711',
+  wall: '#3a3152', wallHi: '#5d4f86', wallLo: '#120e1e',
+  wood: '#5a4028', woodHi: '#6b4c30', woodLo: '#47311f', woodLine: '#332314',
+  carp: '#2f3e57', carpHi: '#35465f', carpLo: '#28344a',
+  meet: '#4a2c38', meetHi: '#553441', meetLo: '#3a222c',
+  corA: '#3f3a4a', corB: '#464052', corLo: '#322d3d',
+  marbA: '#5a5468', marbB: '#524c5f', marbLo: '#3d384a',
+  tileA: '#8e897c', tileB: '#7e796d', tileLo: '#68645b',
+  glass: '#a7dbe8', glass2: '#6ea6b8', gold: '#d9a94a', ink: '#0c0a13',
+  white: '#f2eef5', red: '#b8334a', green: '#4dbb6b',
+};
+
+/* ---------- тайни-фонт 5×7 только для вывески ---------- */
+const GLYPHS = {
+  'A': ['01110','10001','10001','11111','10001','10001','10001'],
+  'B': ['11110','10001','10001','11110','10001','10001','11110'],
+  'I': ['11111','00100','00100','00100','00100','00100','11111'],
+  'K': ['10001','10010','10100','11000','10100','10010','10001'],
+  'L': ['10000','10000','10000','10000','10000','10000','11111'],
+  'O': ['01110','10001','10001','10001','10001','10001','01110'],
+  'R': ['11110','10001','10001','11110','10100','10010','10001'],
+  'T': ['11111','00100','00100','00100','00100','00100','00100'],
+  'U': ['10001','10001','10001','10001','10001','10001','01110'],
+  'V': ['10001','10001','10001','10001','10001','01010','00100'],
+  ' ': ['00000','00000','00000','00000','00000','00000','00000'],
+};
+function drawText(x, y, str, color) {
+  X.fillStyle = color;
+  for (let i = 0; i < str.length; i++) {
+    const g = GLYPHS[str[i]] || GLYPHS[' '];
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) {
+      if (g[r][c] === '1') X.fillRect(x + i * 6 + c, y + r, 1, 1);
+    }
+  }
+}
+
+/* ---------- полы ---------- */
+function floorWood(x, y, w, h, seed = 1) {
+  for (let yy = y, i = 0; yy < y + h; yy += 8, i++) {
+    R(x, yy, w, 8, i % 2 ? C.wood : C.woodHi);
+    R(x, yy + 7, w, 1, C.woodLo);
+    for (let k = 0; k < w; k += 4) {
+      const j = x + k;
+      if ((k + i * 13) % 64 < 4) if (hash(seed + i * 7 + k) > 0.35) R(j, yy, 1, 7, C.woodLine);
+    }
+  }
+}
+function floorCarpet(x, y, w, h, base, hi, lo) {
+  R(x, y, w, h, base);
+  for (let yy = y; yy < y + h; yy += 4) for (let xx = x + ((yy / 4) % 2 ? 2 : 0); xx < x + w; xx += 4) {
+    R(xx, yy, 2, 2, hi);
+  }
+  for (let yy = y + 2; yy < y + h; yy += 8) for (let xx = x + 2; xx < x + w; xx += 8) R(xx, yy, 1, 1, lo);
+}
+function floorTiles(x, y, w, h, a, b, lo) {
+  for (let yy = y, i = 0; yy < y + h; yy += 16, i++) for (let xx = x, j = 0; xx < x + w; xx += 16, j++) {
+    const tw = Math.min(16, x + w - xx), th = Math.min(16, y + h - yy);
+    R(xx, yy, tw, th, (i + j) % 2 ? a : b);
+    R(xx, yy, tw, 1, lo); R(xx, yy, 1, th, lo);
+  }
+}
+
+/* ---------- окна с видом на Манхэттен ---------- */
+function windowBand(x, y, w, h, seed) {
+  const gr = X.createLinearGradient(0, y, 0, y + h);
+  gr.addColorStop(0, '#6f9fc9'); gr.addColorStop(1, '#d5e4ed');
+  X.fillStyle = gr; X.fillRect(x, y, w, h);
+  let xx = x + 1, i = 0;
+  while (xx < x + w - 5) {
+    const bw = 9 + Math.floor(hash(seed + i) * 16);
+    const bh = 4 + Math.floor(hash(seed + i + 50) * (h - 5));
+    const col = i % 3 === 0 ? '#5d7086' : i % 3 === 1 ? '#71869b' : '#8399ad';
+    R(xx, y + h - bh, Math.min(bw, x + w - xx), bh, col);
+    for (let wy = y + h - bh + 1; wy < y + h - 1; wy += 2)
+      for (let wx = xx + 1; wx < xx + bw - 1 && wx < x + w - 1; wx += 2)
+        if (hash(wx * 3.1 + wy * 1.7) > 0.74) R(wx, wy, 1, 1, '#ffe9a8');
+    xx += bw + 1; i++;
+  }
+  for (let mx = x + 39; mx < x + w - 20; mx += 48) R(mx, y, 2, h, C.wallLo);
+  R(x, y + h - 2, w, 2, C.wallLo);
+}
+
+/* ---------- стены, мебель ---------- */
+function walls(r) {
+  const t = 4;
+  R(r.x, r.y, t, r.h, C.wall);
+  R(r.x + r.w - t, r.y, t, r.h, C.wall);
+  R(r.x, r.y + r.h - t, r.w, t, C.wall);
+  if (!r.top) R(r.x, r.y, r.w, t, C.wall);
+  // блик по внутренней кромке
+  R(r.x + t, r.y + (r.top ? 14 : t), 1, r.h - (r.top ? 18 : t), C.wallHi);
+}
+
+function eraseDoor(x, y, w, h, col) { R(x, y, w, h, col); }
+
+function desk(x, y, w) {
+  R(x - 1, y - 1, w + 2, 20, '#1d140c');        // тёмный контур
+  R(x, y, w, 12, '#8a6440');
+  R(x, y, w, 2, '#a37a52');
+  R(x, y + 12, w, 6, '#4d3320');
+  R(x, y + 17, w, 1, '#2a1b10');
+  R(x, y + 2, w, 1, '#77553a');
+  R(x, y + 10, w, 1, '#6a4a30');
+  R(x + 1, y + 16, w - 2, 2, 'rgba(0,0,0,.3)');
+}
+
+function monitor(cx, y) {
+  R(cx - 7, y, 14, 9, '#12101b');
+  R(cx - 5, y + 1, 10, 7, '#232b3b');
+  R(cx - 5, y + 1, 10, 2, '#303c52');
+  R(cx - 1, y + 9, 2, 3, '#12101b');
+  R(cx - 3, y + 11, 6, 1, '#12101b');
+}
+
+function plant(x, y) {
+  R(x + 3, y + 10, 8, 5, '#6b4c30');      // горшок
+  R(x + 3, y + 10, 8, 1, '#84603f');
+  R(x + 4, y + 4, 6, 7, '#2f6b4a');
+  R(x + 1, y + 1, 5, 5, '#3b7f58');
+  R(x + 6, y, 5, 6, '#357551');
+  R(x + 2, y + 6, 8, 4, '#2a5f42');
+}
+function sofa(x, y, w) {
+  R(x, y, w, 4, '#6b4c30');
+  R(x, y + 4, w, 12, '#8a5a3a');
+  R(x, y + 4, 3, 12, '#6b4c30');
+  R(x + w - 3, y + 4, 3, 12, '#6b4c30');
+  R(x, y + 16, w, 4, '#5d3f28');
+  R(x + 4, y + 5, w - 8, 2, '#9c6a46');
+}
+function bookshelf(x, y, w, h) {
+  R(x, y, w, h, '#3b2a1c');
+  R(x + 1, y + 1, w - 2, h - 2, '#2a1d13');
+  for (let yy = y + 3; yy < y + h - 3; yy += 7) {
+    R(x + 2, yy, w - 4, 4, '#472f1e');
+    const cols = ['#8c3b3b', '#3b6b8c', '#8c7a3b', '#4a8c5a', '#7a4a8c', '#b5762f'];
+    for (let i = 0; i < w - 6; i += 3) {
+      R(x + 3 + i, yy, 2, 4, cols[Math.floor(hash(x + i * 7 + yy * 3) * cols.length)]);
+    }
+  }
+}
+function chair(cx, y) { R(cx - 5, y, 10, 5, '#1c1728'); R(cx - 5, y, 10, 1, '#2c2540'); }
+
+/* =====================  КАРКАС СЦЕНЫ  ===================== */
+const ROOMS = {
+  harvey:    { x: 0,   y: 0,   w: 160, h: 128, top: true },
+  donna:     { x: 160, y: 0,   w: 96,  h: 128, top: true },
+  louis:     { x: 256, y: 0,   w: 96,  h: 128, top: true },
+  kitchen:   { x: 352, y: 0,   w: 160, h: 128, top: true, noWin: true },
+  reception: { x: 0,   y: 160, w: 128, h: 128 },
+  bullpen:   { x: 128, y: 160, w: 208, h: 128 },
+  meeting:   { x: 336, y: 160, w: 112, h: 128 },
+  library:   { x: 448, y: 160, w: 64,  h: 128 },
+};
+
+function buildStatic() {
+  const b = document.createElement('canvas'); b.width = W; b.height = H;
+  const g = b.getContext('2d'); g.imageSmoothingEnabled = false;
+  const oldX = X; X = g;
+
+  R(0, 0, W, H, C.void);
+  // коридор
+  floorTiles(0, 128, 512, 32, C.corA, C.corB, C.corLo);
+
+  // полы комнат
+  floorWood(0, 0, 160, 128, 2);                 // Харви
+  floorWood(160, 0, 96, 128, 5);                // Донна
+  floorWood(256, 0, 96, 128, 9);                // Луис
+  floorTiles(352, 0, 160, 128, C.tileA, C.tileB, C.tileLo); // кухня
+  floorTiles(0, 160, 128, 128, C.marbA, C.marbB, C.marbLo); // приёмная
+  floorCarpet(128, 160, 208, 128, C.carp, C.carpHi, C.carpLo); // буллпен
+  floorCarpet(336, 160, 112, 128, C.meet, C.meetHi, C.meetLo); // переговорка
+  floorWood(448, 160, 64, 128, 13);             // библиотека
+
+  // тень по внутреннему периметру комнат — читается как стена/плинтус
+  for (const r of Object.values(ROOMS)) {
+    const t = 4, top = r.top ? 14 : t;
+    X.fillStyle = 'rgba(8,6,16,.30)';
+    X.fillRect(r.x + t, r.y + top, r.w - 2 * t, 3);
+    X.fillRect(r.x + t, r.y + r.h - t - 3, r.w - 2 * t, 3);
+    X.fillRect(r.x + t, r.y + top, 3, r.h - top - t);
+    X.fillRect(r.x + r.w - t - 3, r.y + top, 3, r.h - top - t);
+  }
+
+  // окна вместо верхней стены верхнего ряда
+  windowBand(0, 0, 160, 14, 3);
+  windowBand(160, 0, 96, 14, 11);
+  windowBand(256, 0, 96, 14, 23);
+
+  // стены
+  Object.values(ROOMS).forEach(walls);
+
+  // проёмы/двери — плитка коридора в разрыве стены
+  eraseDoor(68, 124, 24, 4, C.corB);
+  eraseDoor(196, 124, 24, 4, C.corB);
+  eraseDoor(284, 124, 24, 4, C.corB);
+  eraseDoor(400, 124, 44, 4, C.corB);
+  eraseDoor(44, 160, 24, 4, C.corB);
+  eraseDoor(216, 160, 48, 4, C.corB);
+  eraseDoor(372, 160, 24, 4, C.corB);
+  eraseDoor(468, 160, 24, 4, C.corB);
+
+  // входная дверь приёмной (слева) — стекло
+  R(0, 200, 4, 44, C.glass2);
+  R(0, 200, 4, 2, C.wallLo); R(0, 242, 4, 2, C.wallLo);
+  R(2, 200, 1, 44, C.wallLo);
+  R(1, 210, 2, 24, C.glass);
+  R(0, 236, 4, 1, C.gold);
+  // коврик у входа
+  R(4, 204, 20, 36, '#2a2438');
+  R(6, 206, 16, 32, '#332c44');
+
+
+  /* ---------- ХАРВИ (угловой) ---------- */
+  sofa(14, 92, 40);
+  bookshelf(128, 22, 24, 26);
+  plant(142, 104);
+  // картина на стене (правая)
+  R(126, 60, 20, 14, '#3b2a1c'); R(128, 62, 16, 10, '#1d2a3a');
+  R(130, 66, 12, 3, '#3e5a78'); R(136, 64, 3, 3, '#d9a94a');
+
+  /* ---------- ДОННА ---------- */
+  bookshelf(167, 22, 20, 40);
+  plant(236, 104);
+  R(226, 40, 16, 12, '#3b2a1c'); R(228, 42, 12, 8, '#40304f'); // арт на стене
+
+  /* ---------- ЛУИС ---------- */
+  bookshelf(263, 22, 20, 40);
+  plant(262, 104);
+  // «кошачья» картина Луиса
+  R(326, 22, 20, 16, '#3b2a1c'); R(328, 24, 16, 12, '#e2d6c0');
+  R(332, 29, 8, 6, '#3a2a20'); R(334, 27, 2, 3, '#3a2a20'); R(338, 27, 2, 3, '#3a2a20');
+  R(334, 31, 1, 1, '#c9c0a8'); R(338, 31, 1, 1, '#c9c0a8');
+
+  /* ---------- КУХНЯ ---------- */
+  // верхние шкафы
+  R(360, 4, 136, 12, '#5b4634'); R(360, 4, 136, 1, '#7a6149');
+  for (let i = 0; i < 136; i += 34) R(360 + i, 4, 1, 12, '#3a2a1c');
+  // столешница
+  R(360, 16, 136, 18, '#d3cbbb');
+  R(360, 16, 136, 2, '#e8e2d4');
+  R(360, 34, 136, 4, '#8b8272');
+  // кофемашина
+  R(366, 16, 18, 16, '#2a2530'); R(367, 17, 16, 6, '#3c3646');
+  R(371, 24, 8, 6, '#141118'); R(373, 26, 4, 3, '#d9a94a');
+  // чашки
+  R(387, 22, 4, 5, '#e8e2d4'); R(392, 23, 4, 5, '#e2d6c0'); R(397, 22, 4, 5, '#e8e2d4');
+  // раковина
+  R(440, 20, 26, 10, '#9aa2a8'); R(442, 22, 22, 6, '#6d757c');
+  // холодильник
+  R(354, 44, 18, 30, '#b6bcc2'); R(354, 44, 18, 2, '#d7dde3');
+  R(355, 50, 16, 1, '#8e959b'); R(368, 52, 2, 6, '#7a8187');
+  // обеденный стол
+  R(408, 78, 36, 4, '#6b4c30'); R(410, 82, 4, 16, '#4a3320'); R(438, 82, 4, 16, '#4a3320');
+  R(414, 82, 24, 14, '#7a5738');
+  R(424, 70, 8, 8, '#3d3a46'); R(424, 89, 8, 8, '#3d3a46');
+  // кулер
+  R(388, 60, 10, 16, '#dfe8f0'); R(390, 54, 6, 7, '#9cc7e0'); R(388, 74, 2, 4, '#8e959b'); R(396, 74, 2, 4, '#8e959b');
+
+  /* ---------- ПРИЁМНАЯ ---------- */
+  // вывеска Krutikov Lab: знак-логотип + пиксельные буквы
+  R(8, 168, 112, 36, '#171221');
+  R(8, 168, 112, 1, '#3e3358'); R(8, 203, 112, 1, '#0d0a16');
+  R(9, 169, 110, 1, '#2a2140');
+  if (logoImg.complete && logoImg.naturalWidth) X.drawImage(logoImg, 13, 172, 28, 28);
+  drawText(45, 180, 'KRUTIKOV LAB', '#efe9fa');
+  R(45, 190, 70, 1, '#5a4a86');
+  R(45, 192, 46, 1, '#3e3358');
+  // стойка ресепшн
+  R(54, 216, 66, 14, '#6b4c30'); R(54, 216, 66, 2, '#84603f');
+  R(54, 230, 66, 14, '#3f2c1c'); R(54, 243, 66, 1, '#26190f');
+  R(60, 220, 25, 4, '#141019');   // монитор ресепшн
+  plant(108, 250);
+  sofa(10, 254, 46);
+
+  /* ---------- БУЛЛПЕН ---------- */
+  // перегородки между рядами (лёгкие)
+  R(130, 178, 204, 1, 'rgba(255,255,255,.05)');
+  // пара растений
+  plant(132, 268); plant(322, 268);
+
+  /* ---------- ПЕРЕГОВОРКА ---------- */
+  R(353, 204, 78, 4, '#7a5738'); R(357, 208, 4, 16, '#4a3320'); R(423, 208, 4, 16, '#4a3320');
+  R(361, 208, 62, 10, '#8a6440'); R(361, 216, 62, 1, '#5b3f28');
+  // стулья
+  [[360, 188], [384, 188], [408, 188], [360, 232], [384, 232], [408, 232]].forEach(([cx, cy]) => {
+    R(cx - 6, cy, 12, 8, '#1c1728'); R(cx - 6, cy, 12, 1, '#2c2540');
+  });
+  // доска на правой стене
+  R(430, 180, 12, 26, '#e6e0d0'); R(432, 184, 8, 2, '#8a6440'); R(432, 189, 6, 2, '#8a6440'); R(432, 194, 7, 2, '#8a6440');
+
+  /* ---------- БИБЛИОТЕКА ---------- */
+  bookshelf(494, 172, 14, 108);
+  bookshelf(452, 172, 40, 22);
+  // кресло и лампа
+  R(460, 224, 22, 14, '#5a3a2a'); R(460, 224, 22, 3, '#7a5238');
+  R(482, 214, 2, 24, '#3b2a1c'); R(478, 210, 10, 6, '#d9a94a');
+
+  /* ---------- КОРИДОР: детали ---------- */
+  plant(4, 132); plant(497, 132);
+  // баскетбольное кольцо на стене коридора
+  R(299, 136, 18, 14, '#efe9fa');
+  R(302, 139, 12, 8, '#b8334a');
+  R(304, 141, 8, 4, '#efe9fa');
+  R(302, 150, 12, 2, '#e07b2e');
+  R(303, 152, 10, 1, '#b9581e');
+  R(304, 153, 1, 3, '#cfc8dc'); R(307, 153, 1, 3, '#cfc8dc'); R(310, 153, 1, 3, '#cfc8dc');
+  // светильники
+  for (let lx = 24; lx < 512; lx += 72) { R(lx, 130, 8, 2, '#ffe9a8'); R(lx + 2, 132, 4, 1, 'rgba(255,233,168,.35)'); }
+  // скамейка в коридоре
+  R(168, 146, 34, 5, '#3b2a1c'); R(170, 151, 3, 5, '#3b2a1c'); R(198, 151, 3, 5, '#3b2a1c');
+
+  X = oldX;
+  return b;
+}
+
+/* =====================  ПЕРСОНАЖИ  ===================== */
+const BODY = [
+  "....hhhh....",
+  "...hhhhhh...",
+  "..hhhhhhhh..",
+  "..hhsssshh..",
+  "..hsssssshh.",
+  "..hsessesh..",
+  "..hssssssh..",
+  "...ssllss...",
+  "....ssss....",
+  "....ssss....",
+  "..jjjwwjjj..",
+  ".jjjjwwjjjj.",
+  ".jjjjwwjjjj.",
+  ".sjjjttjjjs.",
+  "..jjjjttjj..",
+  "..jjjjjjjj..",
+  "..ppp..ppp..",
+  "..kkk..kkk..",
+];
+
+const PEOPLE = {
+  harvey:  { name: 'Харви Спектер',  role: 'Стратегия и продажи', pal: { hair: '#17141c', skin: '#e0b58f', suit: '#23232e', shirt: '#f2eef5', tie: '#8c2230', pants: '#1b1a22', shoes: '#0f0e13' }, hair: 'short' },
+  donna:   { name: 'Донна Полсен',   role: 'COO · Chief of Staff',       pal: { hair: '#a34a2a', skin: '#e6bd9a', suit: '#2a2033', shirt: '#f2eef5', tie: '#c9485b', pants: '#231b2b', shoes: '#0f0e13' }, hair: 'long' },
+  louis:   { name: 'Луис Литт',      role: 'Финансы и NocoDB',     pal: { hair: '#6a4526', skin: '#e3b992', suit: '#2c3a58', shirt: '#f2eef5', tie: '#d9a94a', pants: '#1f2a40', shoes: '#0f0e13' }, hair: 'short' },
+  rachel:  { name: 'Рэйчел Зейн',    role: 'ТЗ и сметы',           pal: { hair: '#2a1c17', skin: '#d9a87c', suit: '#2b3145', shirt: '#f2eef5', tie: '#5a7fc0', pants: '#1f2536', shoes: '#0f0e13' }, hair: 'long' },
+  benjamin:{ name: 'Бенджамин',      role: 'CTO, разработка',      pal: { hair: '#3a2b20', skin: '#e3b992', suit: '#2c4a45', shirt: '#dfe8e4', tie: '#3b7f58', pants: '#22352f', shoes: '#0f0e13' }, hair: 'short', glasses: true },
+  katrina: { name: 'Катрина Беннет', role: 'SMM и контент',        pal: { hair: '#d6b169', skin: '#e8c1a0', suit: '#25202c', shirt: '#f2eef5', tie: '#b8334a', pants: '#1c1823', shoes: '#0f0e13' }, hair: 'long' },
+};
+
+// посадки: cx (центр стола), deskY (верх столешницы)
+const SEATS = {
+  harvey:   { cx: 84,  deskY: 56 },
+  donna:    { cx: 208, deskY: 56 },
+  louis:    { cx: 304, deskY: 56 },
+  rachel:   { cx: 166, deskY: 196 },
+  benjamin: { cx: 232, deskY: 196 },
+  katrina:  { cx: 298, deskY: 196 },
+};
+const HOT = [ { cx: 166, deskY: 252 }, { cx: 232, deskY: 252 }, { cx: 298, deskY: 252 } ];
+
+function drawPerson(x, y, pal, opt = {}) {
+  const { hair = 'short', typing = false, step = 0, alpha = 1, glasses = false } = opt;
+  X.save(); X.globalAlpha = alpha;
+  if (hair === 'long') { R(x + 1, y + 3, 2, 10, pal.hair); R(x + 9, y + 3, 2, 10, pal.hair); }
+  const map = { h: pal.hair, s: pal.skin, e: '#1a1418', l: pal.lips || '#b2545a', j: pal.suit, w: pal.shirt, t: pal.tie, p: pal.pants, k: pal.shoes };
+  for (let r = 0; r < BODY.length; r++) {
+    const row = BODY[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch === '.') continue;
+      X.fillStyle = map[ch] || '#000';
+      X.fillRect(x + c, y + r, 1, 1);
+    }
+  }
+  if (glasses) { R(x + 2, y + 5, 8, 1, '#141221'); X.fillStyle = '#141221'; }
+  if (typing) {
+    // качающиеся руки-печатки
+    const hy = step % 2 ? y + 13 : y + 14;
+    R(x + 1, hy, 2, 2, pal.skin);
+    R(x + 9, hy, 2, 2, pal.skin);
+  }
+  X.restore();
+}
+
+function bubble(cx, y, dots, col = '#efe9fa') { // маленькое облачко с точками
+  R(cx - 6, y, 12, 7, col);
+  R(cx - 5, y - 1, 10, 1, col);
+  R(cx - 5, y + 7, 10, 1, col);
+  R(cx - 2, y + 8, 4, 1, col);
+  R(cx - 1, y + 9, 2, 1, col);
+  X.fillStyle = '#2a2340';
+  for (let i = 0; i < 3; i++) if (i < dots) X.fillRect(cx - 4 + i * 3, y + 3, 2, 2);
+}
+
+/* =====================  СОСТОЯНИЕ  ===================== */
+let state = null;
+let selected = null;
+let lastFetch = 0, fetching = false, netOk = true;
+
+async function poll() {
+  if (fetching) return;
+  fetching = true;
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    if (!r.ok) throw new Error('http ' + r.status);
+    state = await r.json();
+    netOk = !!state.hermes_ok;
+  } catch (e) {
+    netOk = false;
+  } finally {
+    fetching = false;
+    lastFetch = performance.now();
+    renderChips();
+  }
+}
+
+function agentStatus(id) {
+  if (!state || !state.agents) return null;
+  return state.agents.find(a => a.id === id) || null;
+}
+
+/* ---------- HTML-чипсы ---------- */
+const chipsEl = document.getElementById('chips');
+const detailEl = document.getElementById('detail');
+const netEl = document.getElementById('net');
+
+const STATUS_RU = { working: 'работает', waiting: 'ждёт', offline: 'офлайн' };
+const STATUS_COL = { working: 'var(--green)', waiting: 'var(--gold)', offline: 'var(--grey)' };
+
+function agoText(s) {
+  if (s == null) return 'нет сессий';
+  if (s < 10) return 'только что';
+  if (s < 60) return Math.round(s) + ' с назад';
+  if (s < 3600) return Math.round(s / 60) + ' мин назад';
+  if (s < 86400) return Math.round(s / 3600) + ' ч назад';
+  return Math.round(s / 86400) + ' дн назад';
+}
+
+function renderChips() {
+  const order = ['harvey', 'donna', 'louis', 'rachel', 'benjamin', 'katrina'];
+  let html = '';
+  for (const id of order) {
+    const p = PEOPLE[id];
+    const st = agentStatus(id);
+    const status = st ? st.status : 'offline';
+    const line = st ? `${STATUS_RU[status]} · ${agoText(st.ago)}` : 'офлайн';
+    html += `<button class="chip${selected === id ? ' sel' : ''}" data-id="${id}">
+      <span class="dot" style="background:${STATUS_COL[status]}"></span>
+      <span><span class="nm">${p.name}</span><br><span class="rl">${p.role}</span><br><span class="st">${line}</span></span>
+    </button>`;
+  }
+  if (state && state.interns && state.interns.length) {
+    for (let i = 0; i < state.interns.length; i++) {
+      const it = state.interns[i];
+      html += `<button class="chip hot" data-intern="${i}">
+        <span class="dot" style="background:#7d6ab0"></span>
+        <span><span class="nm">Стажёр #${i + 1}</span><br><span class="rl">субагент · ${STATUS_RU[it.status]}</span><br><span class="st">${it.title || 'задача'} · ${agoText(it.ago)}</span></span>
+      </button>`;
+    }
+  }
+  chipsEl.innerHTML = html;
+
+  netEl.className = 'net' + (netOk ? '' : ' bad');
+  netEl.querySelector('span').textContent = netOk ? 'Гермес на связи' : (state ? 'Гермес недоступен' : 'нет связи с Гермесом');
+
+  // детали по выбранному
+  if (selected && PEOPLE[selected]) {
+    const p = PEOPLE[selected]; const st = agentStatus(selected);
+    if (st) {
+      detailEl.innerHTML = `<b>${p.name}</b> · ${p.role} — ${STATUS_RU[st.status]}${st.ago != null ? ', ' + agoText(st.ago) : ''}` +
+        (st.title ? ` · «${escapeHtml(st.title)}»` : '') + (st.activity ? ` · ${escapeHtml(st.activity)}` : '');
+    }
+  } else { detailEl.textContent = ''; }
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+chipsEl.addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  selected = b.dataset.id || null;
+  renderChips();
+});
+
+/* ---------- клик по канвасу ---------- */
+cv.addEventListener('click', ev => {
+  const rect = cv.getBoundingClientRect();
+  const x = (ev.clientX - rect.left) / rect.width * W;
+  const y = (ev.clientY - rect.top) / rect.height * H;
+  let hit = null;
+  for (const id of Object.keys(SEATS)) {
+    const s = SEATS[id];
+    if (x >= s.cx - 26 && x <= s.cx + 26 && y >= s.deskY - 30 && y <= s.deskY + 20) hit = id;
+  }
+  if (hit) { selected = hit; renderChips(); }
+});
+
+/* =====================  ОТРИСОВКА  ===================== */
+let bg;
+
+function render() {
+  if (!bg) return;
+  X = ctx;
+  ctx.drawImage(bg, 0, 0);
+  const t = performance.now() / 1000;
+  const order = ['harvey', 'donna', 'louis', 'rachel', 'benjamin', 'katrina'];
+
+  for (const id of order) {
+    const s = SEATS[id], p = PEOPLE[id], st = agentStatus(id);
+    const status = st ? st.status : 'offline';
+    const working = status === 'working';
+    const typing = working && (Math.floor(t * 2.4) % 2 === 0);
+    const alpha = status === 'offline' ? 0.55 : 1;
+
+    // мягкий «пульс» монитора у работающего
+    if (working) { R(s.cx - 6, s.deskY - 1, 12, 1, 'rgba(140,220,255,.22)'); }
+
+    drawPerson(s.cx - 6, s.deskY - 14, p.pal, { hair: p.hair, typing, step: Math.floor(t * 2.4), alpha, glasses: !!p.glasses });
+    desk(s.cx - 26, s.deskY, 52);
+    monitor(s.cx, s.deskY + 1);
+    // кружка
+    R(s.cx + 18, s.deskY + 4, 3, 3, '#e8e2d4');
+
+    if (working) {
+      bubble(s.cx, s.deskY - 32, 1 + (Math.floor(t * 3) % 3));
+    }
+    if (selected === id) {
+      const bob = Math.floor(t * 3) % 2;
+      R(s.cx - 2, s.deskY - 24 - bob, 4, 2, C.gold);
+      R(s.cx - 1, s.deskY - 22 - bob, 2, 1, C.gold);
+    }
+  }
+
+  // стажёры на горячих столах
+  const interns = (state && state.interns) || [];
+  for (let i = 0; i < HOT.length; i++) {
+    const s = HOT[i];
+    const it = interns[i];
+    if (it) {
+      const working = it.status === 'working';
+      const typing = working && (Math.floor(t * 2.4) % 2 === 0);
+      const pal = INTERN_PALS[i % INTERN_PALS.length];
+      if (working) R(s.cx - 6, s.deskY - 1, 12, 1, 'rgba(140,220,255,.22)');
+      drawPerson(s.cx - 6, s.deskY - 14, pal, { hair: pal.hair, typing, step: Math.floor(t * 2.4), glasses: i === 1 });
+      desk(s.cx - 22, s.deskY, 44);
+      monitor(s.cx, s.deskY + 1);
+      if (working) bubble(s.cx, s.deskY - 32, 1 + (Math.floor(t * 3 + i) % 3));
+      if (selected === 'intern' + i) { R(s.cx - 2, s.deskY - 24, 4, 2, C.gold); }
+    } else {
+      // пустой горячий стол
+      desk(s.cx - 22, s.deskY, 44);
+      monitor(s.cx, s.deskY + 1);
+    }
+  }
+
+  // пар от кофемашины (кухня)
+  const sp = Math.floor(t * 2) % 3;
+  if (sp === 0) R(374, 12, 2, 2, 'rgba(255,255,255,.25)');
+  if (sp === 1) R(375, 9, 2, 2, 'rgba(255,255,255,.3)');
+  if (sp === 2) R(373, 7, 2, 2, 'rgba(255,255,255,.2)');
+}
+
+const INTERN_PALS = [
+  { hair: '#2b2118', skin: '#d9b08a', suit: '#2f3550', shirt: '#e8e4ee', tie: '#4d6b8a', pants: '#232a3f', shoes: '#111' },
+  { hair: '#4a3a28', skin: '#cfe0e8', suit: '#3a3a44', shirt: '#e8e4ee', tie: '#8a4a5a', pants: '#2a2a33', shoes: '#111' },
+  { hair: '#7a5a3a', skin: '#e8c8a0', suit: '#3d4a3d', shirt: '#e8e4ee', tie: '#6b7a4a', pants: '#2c362c', shoes: '#111' },
+];
+INTERN_PALS.forEach(p => { p.skin = p.skin === '#cfe0e8' ? '#e0b894' : p.skin; });
+
+/* ---------- часы ---------- */
+function tickClock() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  document.getElementById('clock').textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+
+/* ---------- цикл ---------- */
+let lastDraw = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (ts - lastDraw < 70) return;   // ~14 fps, экономим Raspberry Pi
+  lastDraw = ts;
+  render();
+}
+
+const logoImg = new Image();
+function startOffice() {
+  if (bg) return;
+  bg = buildStatic();
+  window.__officeReady = true;
+}
+logoImg.onload = startOffice;
+logoImg.onerror = startOffice;
+logoImg.src = '/static/logo-mark-28.png';
+
+tickClock(); setInterval(tickClock, 1000);
+poll(); setInterval(poll, 3000);
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

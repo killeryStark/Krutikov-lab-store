@@ -11,6 +11,7 @@
 | `krutikov-lab-freellmapi` | Один OpenAI-совместимый эндпоинт к бесплатным LLM-провайдерам | `ghcr.io/tashfeenahmed/freellmapi` |
 | `krutikov-lab-omniroute` | Шлюз к LLM-провайдерам с дашбордом | `diegosouzapw/omniroute` |
 | `krutikov-lab-opengym` | Дневник тренировок с passkey-входом | `ghcr.io/duartesantos8/opengym-*` |
+| `krutikov-lab-pixel-office` | Пиксельный офис агентов Hermes в стиле «Форс-мажоров» | `python:3.12-alpine` |
 | `krutikov-lab-syncthing` | Синхронизация папок без облака, сразу смотрит в хранилище LifeOS | `syncthing/syncthing` |
 | `krutikov-lab-vless-proxy` | VLESS → SOCKS5/HTTP-прокси для всей локальной сети | `node:22-alpine` |
 
@@ -74,6 +75,22 @@
 Путь можно переопределить переменной `SYNC_VAULT_PATH`. Порты `22000/tcp`,
 `22000/udp`, `21027/udp` публикуются на хост — телефон цепляется напрямую
 по Tailscale или в локальной сети.
+
+## Про `krutikov-lab-pixel-office`
+
+Пиксельный офис агентов Hermes: один HTML + canvas, без внешних спрайтов и сетевых
+запросов. Читает только SQLite-состояние Hermes — `${HERMES_DATA_PATH:-/home/umbrel/umbrel/app-data/hermes-agent/data/hermes}`
+монтируется в контейнер как `/hermes:ro`:
+
+- `/hermes/state.db` — профиль `default` (Донна);
+- `/hermes/profiles/<name>/state.db` — `harvey-spektr`, `louis-litt`, `rachel-zain`,
+  `benjamin`, `katrina-bennet`.
+
+Статус берётся из последней root-сессии профиля: `last_activity_at` свежее 3 минут —
+«работает», до 30 минут — «ждёт», дальше — «офлайн»; сессии с `parent_session_id`
+(субагенты из `delegate_task`) рисуются стажёрами на горячих столах в буллпене.
+Порты: 20132 → app_proxy → 3000 (внутри контейнера). Обновление кода — через тег
+`pixel-office-<версия>` в этом же репозитории (`CODE_TAG` в docker-compose).
 
 ## Добавить приложение
 

@@ -1,0 +1,54 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      # Формат: <app-id>_<service>_1
+      APP_HOST: krutikov-lab-pixel-office_web_1
+      APP_PORT: 3000
+      # Вход через логин Umbrel: офис ничего не меняет, но показывает имена
+      # агентов и заголовки их сессий — лишним людям в сети это видеть не надо.
+
+  web:
+    # Официальный multi-arch образ Python (digest зафиксирован). Код при старте
+    # скачивается из тега store и кэшируется в /data/code, как у vless-proxy:
+    # обновление в Umbrel подхватывает новый код без переустановки.
+    # Доллары удвоены: docker compose интерполирует $ сам, до shell.
+    image: python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 10s
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        V="$${CODE_TAG:?CODE_TAG is not set}"
+        D="/data/code/$$V"
+        if [ ! -f "$$D/.ready" ]; then
+          echo "[bootstrap] загружаю код $$V"
+          rm -rf "$$D"
+          mkdir -p "$$D"
+          wget -qO /tmp/code.tgz "https://codeload.github.com/killeryStark/Krutikov-lab-store/tar.gz/refs/tags/$$V" || exit 1
+          tar xzf /tmp/code.tgz -C "$$D" --strip-components=2 "Krutikov-lab-store-$$V/krutikov-lab-pixel-office/app" || exit 1
+          rm -f /tmp/code.tgz
+          touch "$$D/.ready"
+        fi
+        exec python3 "$$D/app/server.py"
+    environment:
+      - PORT=3000
+      - HERMES_MOUNT=/hermes
+      - CODE_TAG=pixel-office-1.0.0
+    volumes:
+      # Кэш кода и (на будущее) всё, что приложению захочется хранить.
+      - ${APP_DATA_DIR}/data:/data
+      # Данные Hermes Agent: state.db профиля default — это Донна,
+      # profiles/<name>/state.db — остальные агенты. Только чтение.
+      # Путь на хосте можно переопределить переменной HERMES_DATA_PATH.
+      - ${HERMES_DATA_PATH:-/home/umbrel/umbrel/app-data/hermes-agent/data/hermes}:/hermes:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

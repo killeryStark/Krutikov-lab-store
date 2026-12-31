@@ -38,10 +38,13 @@
     border-radius:12px;padding:8px 11px;color:inherit;cursor:pointer;text-align:left;font:inherit}
   .chip:hover{border-color:#4a3d6b}
   .chip.sel{border-color:var(--accent);background:var(--panel2)}
+  .chip.vacant{border-style:dashed;opacity:.75}
   .chip .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
   .chip .nm{font-weight:650;font-size:13px;line-height:1.15}
   .chip .rl{font-size:11px;color:var(--muted);line-height:1.2}
   .chip .st{font-size:10.5px;color:var(--muted);margin-top:1px}
+  .meetbanner{flex:0 0 100%;background:#231705;border:1px solid #6a5220;color:#f0d9a0;
+    border-radius:12px;padding:8px 12px;font-size:12.5px}
   #detail{margin-top:11px;font-size:12.5px;color:var(--muted);min-height:18px;line-height:1.45}
   #detail b{color:var(--text);font-weight:600}
   .hot{border-style:dashed}
@@ -80,8 +83,14 @@
 'use strict';
 
 /* =====================================================================
-   КАНВАС 512×288, «кукольный домик»: верхний ряд кабинетов, коридор,
-   нижний ряд — приёмная, буллпен, переговорка, библиотека.
+   КАНВАС 512×288. План (по схеме):
+     верхний ряд : Харви · Майк · Катрина · Рэйчел · Донна · Луис
+     слева       : серверная (Бенджамин)
+     центр       : стажёры = субагенты, которых Донна делегирует
+     справа      : переговорка (общий чат собирает всех сюда)
+     снизу       : ресепшн + стол офис-менеджера (пока вакансия)
+   Стиль: тёплое дерево, светлые стены, тёмный мраморный коридор,
+   синие столы/ковры, зелень в кадках.
    ===================================================================== */
 const W = 512, H = 288;
 const cv = document.getElementById('office');
@@ -92,159 +101,250 @@ const R = (x, y, w, h, c) => { X.fillStyle = c; X.fillRect(x, y, w, h); };
 const hash = n => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 
 const C = {
-  void: '#090711',
-  wall: '#3a3152', wallHi: '#5d4f86', wallLo: '#120e1e',
-  wood: '#5a4028', woodHi: '#6b4c30', woodLo: '#47311f', woodLine: '#332314',
-  carp: '#2f3e57', carpHi: '#35465f', carpLo: '#28344a',
-  meet: '#4a2c38', meetHi: '#553441', meetLo: '#3a222c',
-  corA: '#3f3a4a', corB: '#464052', corLo: '#322d3d',
-  marbA: '#5a5468', marbB: '#524c5f', marbLo: '#3d384a',
-  tileA: '#8e897c', tileB: '#7e796d', tileLo: '#68645b',
-  glass: '#a7dbe8', glass2: '#6ea6b8', gold: '#d9a94a', ink: '#0c0a13',
-  white: '#f2eef5', red: '#b8334a', green: '#4dbb6b',
+  wall:'#e8dcc2', wallHi:'#f6efdc', wallLo:'#b3a07d',
+  woodA:'#c08a55', woodB:'#cc9865', woodLo:'#a87646', woodLine:'#855a30',
+  corA:'#3e3b46', corB:'#46424f', corLo:'#2d2b35', corVein:'#57525f',
+  tileA:'#8e98a3', tileB:'#828c97', tileLo:'#6d7681',
+  gold:'#d9a94a', chairA:'#2a3752',
 };
 
-/* ---------- тайни-фонт 5×7 только для вывески ---------- */
+/* ---------- тайни-фонт 5×7 (A–Z) ---------- */
 const GLYPHS = {
-  'A': ['01110','10001','10001','11111','10001','10001','10001'],
-  'B': ['11110','10001','10001','11110','10001','10001','11110'],
-  'I': ['11111','00100','00100','00100','00100','00100','11111'],
-  'K': ['10001','10010','10100','11000','10100','10010','10001'],
-  'L': ['10000','10000','10000','10000','10000','10000','11111'],
-  'O': ['01110','10001','10001','10001','10001','10001','01110'],
-  'R': ['11110','10001','10001','11110','10100','10010','10001'],
-  'T': ['11111','00100','00100','00100','00100','00100','00100'],
-  'U': ['10001','10001','10001','10001','10001','10001','01110'],
-  'V': ['10001','10001','10001','10001','10001','01010','00100'],
-  ' ': ['00000','00000','00000','00000','00000','00000','00000'],
+  'A':['01110','10001','10001','11111','10001','10001','10001'],
+  'B':['11110','10001','10001','11110','10001','10001','11110'],
+  'C':['01110','10001','10000','10000','10000','10001','01110'],
+  'D':['11110','10001','10001','10001','10001','10001','11110'],
+  'E':['11111','10000','10000','11110','10000','10000','11111'],
+  'F':['11111','10000','10000','11110','10000','10000','10000'],
+  'G':['01110','10001','10000','10111','10001','10001','01111'],
+  'H':['10001','10001','10001','11111','10001','10001','10001'],
+  'I':['11111','00100','00100','00100','00100','00100','11111'],
+  'J':['00111','00010','00010','00010','00010','10010','01100'],
+  'K':['10001','10010','10100','11000','10100','10010','10001'],
+  'L':['10000','10000','10000','10000','10000','10000','11111'],
+  'M':['10001','11011','10101','10101','10001','10001','10001'],
+  'N':['10001','11001','10101','10011','10001','10001','10001'],
+  'O':['01110','10001','10001','10001','10001','10001','01110'],
+  'P':['11110','10001','10001','11110','10000','10000','10000'],
+  'Q':['01110','10001','10001','10001','10101','10010','01101'],
+  'R':['11110','10001','10001','11110','10100','10010','10001'],
+  'S':['01111','10000','10000','01110','00001','00001','11110'],
+  'T':['11111','00100','00100','00100','00100','00100','00100'],
+  'U':['10001','10001','10001','10001','10001','10001','01110'],
+  'V':['10001','10001','10001','10001','10001','01010','00100'],
+  'W':['10001','10001','10001','10101','10101','11011','10001'],
+  'X':['10001','10001','01010','00100','01010','10001','10001'],
+  'Y':['10001','10001','01010','00100','00100','00100','00100'],
+  'Z':['11111','00001','00010','00100','01000','10000','11111'],
+  ' ':['00000','00000','00000','00000','00000','00000','00000'],
 };
 function drawText(x, y, str, color) {
   X.fillStyle = color;
   for (let i = 0; i < str.length; i++) {
     const g = GLYPHS[str[i]] || GLYPHS[' '];
-    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) {
-      if (g[r][c] === '1') X.fillRect(x + i * 6 + c, y + r, 1, 1);
-    }
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (g[r][c] === '1') X.fillRect(x + i * 6 + c, y + r, 1, 1);
   }
 }
 
 /* ---------- полы ---------- */
 function floorWood(x, y, w, h, seed = 1) {
-  for (let yy = y, i = 0; yy < y + h; yy += 8, i++) {
-    R(x, yy, w, 8, i % 2 ? C.wood : C.woodHi);
-    R(x, yy + 7, w, 1, C.woodLo);
-    for (let k = 0; k < w; k += 4) {
-      const j = x + k;
-      if ((k + i * 13) % 64 < 4) if (hash(seed + i * 7 + k) > 0.35) R(j, yy, 1, 7, C.woodLine);
-    }
+  if (w <= 0 || h <= 0) return;
+  for (let yy = y, i = 0; yy < y + h; yy += 6, i++) {
+    const rh = Math.min(6, y + h - yy);
+    R(x, yy, w, rh, i % 2 ? C.woodA : C.woodB);
+    if (rh > 1) R(x, yy + rh - 1, w, 1, C.woodLo);
+    for (let k = ((i * 17 + seed * 13) % 40) + 8; k < w - 2; k += 44) R(x + k, yy, 1, Math.max(1, rh - 1), C.woodLine);
   }
 }
-function floorCarpet(x, y, w, h, base, hi, lo) {
-  R(x, y, w, h, base);
-  for (let yy = y; yy < y + h; yy += 4) for (let xx = x + ((yy / 4) % 2 ? 2 : 0); xx < x + w; xx += 4) {
-    R(xx, yy, 2, 2, hi);
-  }
-  for (let yy = y + 2; yy < y + h; yy += 8) for (let xx = x + 2; xx < x + w; xx += 8) R(xx, yy, 1, 1, lo);
-}
-function floorTiles(x, y, w, h, a, b, lo) {
+function floorTile(x, y, w, h, a, b, lo) {
+  if (w <= 0 || h <= 0) return;
   for (let yy = y, i = 0; yy < y + h; yy += 16, i++) for (let xx = x, j = 0; xx < x + w; xx += 16, j++) {
     const tw = Math.min(16, x + w - xx), th = Math.min(16, y + h - yy);
     R(xx, yy, tw, th, (i + j) % 2 ? a : b);
     R(xx, yy, tw, 1, lo); R(xx, yy, 1, th, lo);
   }
 }
+function floorMarble(x, y, w, h, seed = 1) {
+  if (w <= 0 || h <= 0) return;
+  for (let yy = y, i = 0; yy < y + h; yy += 16, i++) for (let xx = x, j = 0; xx < x + w; xx += 16, j++) {
+    const tw = Math.min(16, x + w - xx), th = Math.min(16, y + h - yy);
+    R(xx, yy, tw, th, (i + j) % 2 ? C.corA : C.corB);
+    R(xx, yy, tw, 1, C.corLo); R(xx, yy, 1, th, C.corLo);
+    if (hash(seed + xx * 0.37 + yy * 0.51) > 0.55) R(xx + 3, yy + 5 + ((j * 5 + seed) % 7), 6, 1, C.corVein);
+  }
+}
 
-/* ---------- окна с видом на Манхэттен ---------- */
-function windowBand(x, y, w, h, seed) {
-  const gr = X.createLinearGradient(0, y, 0, y + h);
-  gr.addColorStop(0, '#6f9fc9'); gr.addColorStop(1, '#d5e4ed');
-  X.fillStyle = gr; X.fillRect(x, y, w, h);
+/* ---------- окно с видом на город ---------- */
+function windowRect(x, y, w, h, seed) {
+  R(x, y, w, h, '#3a2c1b');
+  const g = X.createLinearGradient(0, y + 1, 0, y + h - 1);
+  g.addColorStop(0, '#6a94c2'); g.addColorStop(1, '#c9dcea');
+  X.fillStyle = g; X.fillRect(x + 1, y + 1, w - 2, h - 2);
   let xx = x + 1, i = 0;
-  while (xx < x + w - 5) {
-    const bw = 9 + Math.floor(hash(seed + i) * 16);
-    const bh = 4 + Math.floor(hash(seed + i + 50) * (h - 5));
-    const col = i % 3 === 0 ? '#5d7086' : i % 3 === 1 ? '#71869b' : '#8399ad';
-    R(xx, y + h - bh, Math.min(bw, x + w - xx), bh, col);
-    for (let wy = y + h - bh + 1; wy < y + h - 1; wy += 2)
-      for (let wx = xx + 1; wx < xx + bw - 1 && wx < x + w - 1; wx += 2)
-        if (hash(wx * 3.1 + wy * 1.7) > 0.74) R(wx, wy, 1, 1, '#ffe9a8');
+  while (xx < x + w - 2) {
+    const bw = 6 + Math.floor(hash(seed + i) * 10);
+    const bh = 2 + Math.floor(hash(seed + i + 40) * (h - 3));
+    R(xx, y + h - 2 - bh, Math.min(bw, x + w - 2 - xx), bh, i % 3 ? '#68798c' : '#7f93a7');
+    for (let wy = y + h - 1 - bh; wy < y + h - 2; wy += 2)
+      for (let wx = xx + 1; wx < xx + bw - 1 && wx < x + w - 2; wx += 2)
+        if (hash(wx * 1.7 + wy * 2.3) > 0.8) R(wx, wy, 1, 1, '#ffe7a3');
     xx += bw + 1; i++;
   }
-  for (let mx = x + 39; mx < x + w - 20; mx += 48) R(mx, y, 2, h, C.wallLo);
-  R(x, y + h - 2, w, 2, C.wallLo);
+  const step = Math.max(16, Math.round(w / 4));
+  for (let mx = x + step; mx < x + w - 3; mx += step) R(mx, y + 1, 1, h - 2, '#3a2c1b');
 }
 
-/* ---------- стены, мебель ---------- */
-function walls(r) {
-  const t = 4;
-  R(r.x, r.y, t, r.h, C.wall);
-  R(r.x + r.w - t, r.y, t, r.h, C.wall);
-  R(r.x, r.y + r.h - t, r.w, t, C.wall);
-  if (!r.top) R(r.x, r.y, r.w, t, C.wall);
-  // блик по внутренней кромке
-  R(r.x + t, r.y + (r.top ? 14 : t), 1, r.h - (r.top ? 18 : t), C.wallHi);
+/* ---------- стены, бэнды, двери ---------- */
+function band(x, y, w, h) { R(x, y, w, h, C.wall); R(x, y, w, 1, C.wallHi); R(x, y + h - 1, w, 1, C.wallLo); }
+function cutDoor(kind, x, y, w, h) {
+  if (kind === 'wood') floorWood(x, y, w, h, 31);
+  else if (kind === 'tile') floorTile(x, y, w, h, C.tileA, C.tileB, C.tileLo);
+  else floorMarble(x, y, w, h, 3);
+  R(x, y, 1, h, 'rgba(75,55,30,.35)'); R(x + w - 1, y, 1, h, 'rgba(75,55,30,.35)');
 }
 
-function eraseDoor(x, y, w, h, col) { R(x, y, w, h, col); }
-
+/* ---------- мебель ---------- */
 function desk(x, y, w) {
-  R(x - 1, y - 1, w + 2, 20, '#1d140c');        // тёмный контур
-  R(x, y, w, 12, '#8a6440');
-  R(x, y, w, 2, '#a37a52');
-  R(x, y + 12, w, 6, '#4d3320');
-  R(x, y + 17, w, 1, '#2a1b10');
-  R(x, y + 2, w, 1, '#77553a');
-  R(x, y + 10, w, 1, '#6a4a30');
-  R(x + 1, y + 16, w - 2, 2, 'rgba(0,0,0,.3)');
+  R(x - 1, y - 1, w + 2, 21, '#2a1d12');
+  R(x, y, w, 12, '#b07a47');
+  R(x, y, w, 2, '#c99b69');
+  R(x, y + 12, w, 6, '#7a5430');
+  R(x, y + 17, w, 1, '#3a2817');
+  R(x + 3, y + 2, w - 6, 1, '#a06c3c');
+  R(x + 3, y + 10, w - 6, 1, '#a06c3c');
 }
-
 function monitor(cx, y) {
-  R(cx - 7, y, 14, 9, '#12101b');
-  R(cx - 5, y + 1, 10, 7, '#232b3b');
-  R(cx - 5, y + 1, 10, 2, '#303c52');
-  R(cx - 1, y + 9, 2, 3, '#12101b');
-  R(cx - 3, y + 11, 6, 1, '#12101b');
+  R(cx - 7, y, 14, 9, '#1f2733');
+  R(cx - 5, y + 1, 10, 6, '#2f6b74');
+  R(cx - 5, y + 1, 10, 2, '#4b9299');
+  R(cx - 1, y + 9, 2, 3, '#1f2733');
+  R(cx - 4, y + 11, 8, 1, '#1f2733');
 }
-
+function chairBack(cx, y) {
+  R(cx - 6, y, 12, 6, C.chairA);
+  R(cx - 6, y, 12, 1, '#3c4d6e');
+  R(cx - 7, y + 1, 1, 4, C.chairA); R(cx + 6, y + 1, 1, 4, C.chairA);
+}
 function plant(x, y) {
-  R(x + 3, y + 10, 8, 5, '#6b4c30');      // горшок
-  R(x + 3, y + 10, 8, 1, '#84603f');
-  R(x + 4, y + 4, 6, 7, '#2f6b4a');
-  R(x + 1, y + 1, 5, 5, '#3b7f58');
-  R(x + 6, y, 5, 6, '#357551');
-  R(x + 2, y + 6, 8, 4, '#2a5f42');
+  R(x + 4, y + 11, 7, 5, '#b0714f'); R(x + 4, y + 11, 7, 1, '#c98863');
+  R(x + 2, y + 5, 10, 7, '#2f6b45'); R(x + 5, y + 1, 5, 5, '#3d8257');
+  R(x, y + 8, 4, 4, '#367a50'); R(x + 9, y + 6, 4, 5, '#3a7d54'); R(x + 3, y + 8, 8, 3, '#28603d');
 }
-function sofa(x, y, w) {
-  R(x, y, w, 4, '#6b4c30');
-  R(x, y + 4, w, 12, '#8a5a3a');
-  R(x, y + 4, 3, 12, '#6b4c30');
-  R(x + w - 3, y + 4, 3, 12, '#6b4c30');
-  R(x, y + 16, w, 4, '#5d3f28');
-  R(x + 4, y + 5, w - 8, 2, '#9c6a46');
+function rug(x, y, w, h) {
+  R(x, y, w, h, '#2b3c62');
+  R(x + 2, y + 2, w - 4, h - 4, '#324673');
+  for (let i = x + 4; i < x + w - 4; i += 4) { R(i, y + 3, 2, 1, '#4d6499'); R(i, y + h - 4, 2, 1, '#4d6499'); }
+  for (let j = y + 4; j < y + h - 4; j += 4) { R(x + 3, j, 1, 2, '#4d6499'); R(x + w - 4, j, 1, 2, '#4d6499'); }
 }
 function bookshelf(x, y, w, h) {
-  R(x, y, w, h, '#3b2a1c');
-  R(x + 1, y + 1, w - 2, h - 2, '#2a1d13');
-  for (let yy = y + 3; yy < y + h - 3; yy += 7) {
-    R(x + 2, yy, w - 4, 4, '#472f1e');
-    const cols = ['#8c3b3b', '#3b6b8c', '#8c7a3b', '#4a8c5a', '#7a4a8c', '#b5762f'];
-    for (let i = 0; i < w - 6; i += 3) {
-      R(x + 3 + i, yy, 2, 4, cols[Math.floor(hash(x + i * 7 + yy * 3) * cols.length)]);
-    }
+  R(x, y, w, h, '#3d2a19'); R(x + 1, y + 1, w - 2, h - 2, '#5a3d24');
+  const cols = ['#a34a3a', '#3f6f96', '#c9a24a', '#4e8a5a', '#7d5a9c', '#b0743a'];
+  for (let yy = y + 2; yy + 5 < y + h; yy += 6) {
+    for (let i = 0; i < w - 4; i += 3) if (hash(x * 0.7 + i * 3.1 + yy) > 0.18) R(x + 2 + i, yy, 2, 4, cols[Math.floor(i / 3 + yy) % 6]);
+    R(x + 2, yy + 4, w - 4, 1, '#3d2a19');
   }
 }
-function chair(cx, y) { R(cx - 5, y, 10, 5, '#1c1728'); R(cx - 5, y, 10, 1, '#2c2540'); }
+function pinboard(x, y, w, h) {
+  R(x, y, w, h, '#5a3d24'); R(x + 1, y + 1, w - 2, h - 2, '#dccdaa');
+  const cols = ['#e0c34a', '#d98a4a', '#6aa0c0', '#9dbb6a', '#d47a8a'];
+  for (let i = 0; i < 5; i++) R(x + 3 + i * Math.floor((w - 8) / 5), y + 2 + (i % 2) * 3, 5, 4, cols[i % 5]);
+  R(x + 2, y + 1, 1, 1, '#c03a3a'); R(x + w - 3, y + 1, 1, 1, '#c03a3a');
+}
+function moodboard(x, y, w, h) {
+  R(x, y, w, h, '#5a3d24'); R(x + 1, y + 1, w - 2, h - 2, '#efe4cc');
+  const cols = ['#d98a4a', '#6aa0c0', '#9dbb6a', '#d47a8a', '#e0c34a', '#8c7ac0'];
+  for (let i = 0; i < 6; i++) R(x + 2 + (i % 3) * 17, y + 2 + Math.floor(i / 3) * 4, 14, 3, cols[i]);
+}
+function booksRow(x, y, w, h) {
+  R(x, y, w, h, '#4a3320'); R(x + 1, y + 1, w - 2, h - 2, '#2e1f12');
+  const cols = ['#a34a3a', '#3f6f96', '#c9a24a', '#4e8a5a', '#7d5a9c', '#b0743a'];
+  for (let i = 1; i < w - 2; i += 3) R(x + i, y + 2, 2, h - 3, cols[Math.floor(i / 3) % 6]);
+  R(x, y + Math.floor(h / 2), w, 1, '#5a3d24');
+}
+function art(x, y, w, h) {
+  R(x, y, w, h, '#3f2c1b'); R(x + 1, y + 1, w - 2, h - 2, '#eee4cf');
+  R(x + 4, y + 2, w - 8, h - 3, '#5a4a8c'); R(x + 6, y + 4, w - 14, 2, '#c9a2d9'); R(x + 9, y + 7, 4, 1, '#eee4cf');
+}
+function serverLights(x, y) {
+  const cols = ['#6ad06a', '#e0c34a', '#5aa0d0', '#6ad06a'];
+  for (let i = 0; i < 4; i++) R(x + i * 7, y + 2, 3, 3, cols[i]);
+}
+function whiteboard(x, y, w, h) {
+  R(x - 1, y - 1, w + 2, h + 2, '#4a3320');
+  R(x, y, w, h, '#f4eedd');
+  R(x + 3, y + 2, 4, 3, '#d98a4a'); R(x + 9, y + 3, 6, 2, '#6aa0c0'); R(x + 17, y + 2, 3, 3, '#9dbb6a');
+  R(x + 22, y + 5, w - 26, 1, '#9db2c9'); R(x + 3, y + h - 4, w - 6, 1, '#cdbfa2');
+}
+function rack(x, y) {
+  R(x, y, 20, 32, '#242a32'); R(x + 1, y + 1, 18, 30, '#333b45');
+  for (let i = 0; i < 5; i++) {
+    R(x + 2, y + 4 + i * 6, 16, 4, '#1b2027');
+    R(x + 3, y + 5 + i * 6, 1, 2, '#6ad06a');
+    if (i % 2 === 0) R(x + 5, y + 5 + i * 6, 1, 2, '#e0c34a');
+    R(x + 8, y + 6 + i * 6, 8, 1, '#2a323c');
+  }
+}
+function oval(cx, cy, rx, ry, col) {
+  for (let dy = -ry; dy <= ry; dy++) {
+    const ww = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry))));
+    R(cx - ww, cy + dy, ww * 2 + 1, 1, col);
+  }
+}
+function meetTable() {
+  oval(452, 160, 36, 17, 'rgba(40,26,12,.25)');
+  oval(452, 158, 36, 17, '#3a2c1c');
+  oval(452, 158, 34, 15, '#2a4a7a');
+  oval(452, 157, 33, 14, '#33578c');
+  oval(446, 152, 12, 4, '#456aa4');
+}
+function sofa(x, y, w, h) {
+  R(x, y, w, h, '#2e1f12');
+  R(x + 2, y + 2, w - 4, h - 5, '#8a5c36');
+  R(x + 2, y + 2, w - 4, 3, '#a97347');
+  R(x + 2, y + h - 5, w - 4, 3, '#6e4826');
+  for (let i = x + 4; i < x + w - 6; i += 18) R(i, y + 6, 14, h - 11, '#94643b');
+  R(x, y + 3, 3, h - 6, '#6e4826'); R(x + w - 3, y + 3, 3, h - 6, '#6e4826');
+}
+function receptionDesk() {
+  R(208, 245, 96, 24, '#2a1d12');
+  R(210, 247, 92, 11, '#b07a47'); R(210, 247, 92, 2, '#c99b69');
+  R(210, 258, 92, 9, '#d9d0ba'); R(210, 258, 92, 1, '#efe6d2'); R(210, 265, 92, 2, '#9a8a70');
+  R(286, 243, 4, 3, C.gold);
+}
+function omDesk() {
+  R(70, 239, 48, 20, '#2a1d12');
+  R(72, 241, 44, 11, '#b07a47'); R(72, 241, 44, 2, '#c99b69');
+  R(72, 252, 44, 5, '#7a5430'); R(72, 256, 44, 1, '#3a2816');
+  R(76, 244, 9, 5, '#f4eedd'); R(88, 246, 7, 4, '#f4eedd');
+}
+function sign() {
+  R(202, 205, 108, 17, '#241a12');
+  R(203, 206, 106, 15, '#2f2216');
+  drawText(224, 210, 'KRUTIKOV LAB', '#f1e8d4');
+  R(224, 219, 72, 1, '#6b5a44');
+}
+function clockFace(x, y) {
+  R(x, y, 14, 14, '#3f2c1b'); R(x + 1, y + 1, 12, 12, '#f4eedd');
+  R(x + 3, y + 2, 8, 1, '#3f2c1b'); R(x + 3, y + 11, 8, 1, '#3f2c1b');
+  R(x + 2, y + 3, 1, 8, '#3f2c1b'); R(x + 11, y + 3, 1, 8, '#3f2c1b');
+  R(x + 6, y + 4, 1, 4, '#3f2c1b'); R(x + 6, y + 7, 3, 1, '#3f2c1b');
+}
+function corridorLights() {
+  for (let lx = 44; lx < 470; lx += 64) { R(lx, 95, 8, 1, '#f3df9a'); R(lx + 2, 96, 4, 1, 'rgba(243,223,154,.4)'); }
+}
 
-/* =====================  КАРКАС СЦЕНЫ  ===================== */
+/* ---------- комнаты ---------- */
 const ROOMS = {
-  harvey:    { x: 0,   y: 0,   w: 160, h: 128, top: true },
-  donna:     { x: 160, y: 0,   w: 96,  h: 128, top: true },
-  louis:     { x: 256, y: 0,   w: 96,  h: 128, top: true },
-  kitchen:   { x: 352, y: 0,   w: 160, h: 128, top: true, noWin: true },
-  reception: { x: 0,   y: 160, w: 128, h: 128 },
-  bullpen:   { x: 128, y: 160, w: 208, h: 128 },
-  meeting:   { x: 336, y: 160, w: 112, h: 128 },
-  library:   { x: 448, y: 160, w: 64,  h: 128 },
+  harvey:  { x: 0,   y: 0,   w: 120, h: 88 },
+  mike:    { x: 120, y: 0,   w: 68,  h: 88 },
+  katrina: { x: 188, y: 0,   w: 68,  h: 88 },
+  rachel:  { x: 256, y: 0,   w: 68,  h: 88 },
+  donna:   { x: 324, y: 0,   w: 68,  h: 88 },
+  louis:   { x: 392, y: 0,   w: 120, h: 88 },
+  server:  { x: 0,   y: 104, w: 120, h: 100 },
+  interns: { x: 120, y: 104, w: 272, h: 100 },
+  meeting: { x: 392, y: 104, w: 120, h: 100 },
+  lobby:   { x: 0,   y: 204, w: 512, h: 84 },
 };
 
 function buildStatic() {
@@ -252,162 +352,70 @@ function buildStatic() {
   const g = b.getContext('2d'); g.imageSmoothingEnabled = false;
   const oldX = X; X = g;
 
-  R(0, 0, W, H, C.void);
-  // коридор
-  floorTiles(0, 128, 512, 32, C.corA, C.corB, C.corLo);
+  floorMarble(0, 0, W, H, 4);                 // коридор и общий фон
 
-  // полы комнат
-  floorWood(0, 0, 160, 128, 2);                 // Харви
-  floorWood(160, 0, 96, 128, 5);                // Донна
-  floorWood(256, 0, 96, 128, 9);                // Луис
-  floorTiles(352, 0, 160, 128, C.tileA, C.tileB, C.tileLo); // кухня
-  floorTiles(0, 160, 128, 128, C.marbA, C.marbB, C.marbLo); // приёмная
-  floorCarpet(128, 160, 208, 128, C.carp, C.carpHi, C.carpLo); // буллпен
-  floorCarpet(336, 160, 112, 128, C.meet, C.meetHi, C.meetLo); // переговорка
-  floorWood(448, 160, 64, 128, 13);             // библиотека
+  floorWood(0, 0, 120, 88, 1);
+  floorWood(120, 0, 68, 88, 2);
+  floorWood(188, 0, 68, 88, 3);
+  floorWood(256, 0, 68, 88, 5);
+  floorWood(324, 0, 68, 88, 6);
+  floorWood(392, 0, 120, 88, 7);
+  floorTile(0, 104, 120, 100, C.tileA, C.tileB, C.tileLo);
+  floorTile(120, 104, 272, 100, C.tileA, C.tileB, C.tileLo);
+  floorWood(392, 104, 120, 100, 9);
+  floorMarble(0, 204, 512, 84, 11);
 
-  // тень по внутреннему периметру комнат — читается как стена/плинтус
+  // задние стены (бэнды) + декор
+  band(0, 0, 120, 14);     windowRect(6, 2, 108, 10, 5);
+  band(120, 0, 68, 14);    pinboard(130, 2, 48, 10);
+  band(188, 0, 68, 14);    moodboard(196, 2, 52, 10);
+  band(256, 0, 68, 14);    booksRow(262, 2, 52, 10);
+  band(324, 0, 68, 14);    art(332, 2, 52, 10);
+  band(392, 0, 120, 14);   windowRect(398, 2, 108, 10, 17);
+  band(0, 104, 120, 14);   drawText(6, 108, 'SERVER', '#8a7554'); serverLights(78, 107);
+  band(120, 104, 272, 14); drawText(128, 108, 'INTERNS', '#8a7554'); whiteboard(330, 106, 52, 10);
+  band(392, 104, 120, 14); R(395, 105, 68, 12, '#4a3320'); R(396, 106, 66, 10, '#f4eedd'); drawText(408, 108, 'MEETING', '#6b7fa0');
+  band(0, 204, 512, 20);   drawText(20, 210, 'OFFICE MANAGER', '#8a7554'); sign(); clockFace(424, 207);
+
+  // стены комнат
   for (const r of Object.values(ROOMS)) {
-    const t = 4, top = r.top ? 14 : t;
-    X.fillStyle = 'rgba(8,6,16,.30)';
-    X.fillRect(r.x + t, r.y + top, r.w - 2 * t, 3);
-    X.fillRect(r.x + t, r.y + r.h - t - 3, r.w - 2 * t, 3);
-    X.fillRect(r.x + t, r.y + top, 3, r.h - top - t);
-    X.fillRect(r.x + r.w - t - 3, r.y + top, 3, r.h - top - t);
+    R(r.x, r.y, 4, r.h, C.wall);
+    R(r.x + r.w - 4, r.y, 4, r.h, C.wall);
+    R(r.x, r.y + r.h - 4, r.w, 4, C.wall);
   }
+  for (const r of Object.values(ROOMS)) R(r.x + 4, r.y + r.h - 5, r.w - 8, 1, 'rgba(60,40,15,.16)');
 
-  // окна вместо верхней стены верхнего ряда
-  windowBand(0, 0, 160, 14, 3);
-  windowBand(160, 0, 96, 14, 11);
-  windowBand(256, 0, 96, 14, 23);
+  // двери: верхний ряд (в нижней стене)
+  cutDoor('wood', 48, 84, 24, 4);
+  cutDoor('wood', 142, 84, 24, 4);
+  cutDoor('wood', 210, 84, 24, 4);
+  cutDoor('wood', 278, 84, 24, 4);
+  cutDoor('wood', 346, 84, 24, 4);
+  cutDoor('wood', 440, 84, 24, 4);
+  // двери: средний ряд (в бэнде)
+  cutDoor('tile', 48, 104, 24, 14);
+  cutDoor('tile', 232, 104, 56, 14);
+  cutDoor('wood', 464, 104, 24, 14);
+  // главный вход (снизу)
+  cutDoor('marble', 240, 284, 32, 4);
 
-  // стены
-  Object.values(ROOMS).forEach(walls);
-
-  // проёмы/двери — светлая плитка порога в разрыве стены
-  const SILL = '#8a8399';
-  eraseDoor(68, 124, 24, 4, SILL);
-  eraseDoor(196, 124, 24, 4, SILL);
-  eraseDoor(284, 124, 24, 4, SILL);
-  eraseDoor(400, 124, 44, 4, SILL);
-  eraseDoor(44, 160, 24, 4, SILL);
-  eraseDoor(216, 160, 48, 4, SILL);
-  eraseDoor(372, 160, 24, 4, SILL);
-  eraseDoor(468, 160, 24, 4, SILL);
-  // тёмные косяки по краям проёмов
-  [[68,124,24],[196,124,24],[284,124,24],[400,124,44],[44,160,24],[216,160,48],[372,160,24],[468,160,24]].forEach(([x,y,w]) => {
-    R(x, y, 1, 4, '#2a2338'); R(x + w - 1, y, 1, 4, '#2a2338');
-  });
-
-  // входная дверь приёмной (слева) — стекло
-  R(0, 200, 4, 44, C.glass2);
-  R(0, 200, 4, 2, C.wallLo); R(0, 242, 4, 2, C.wallLo);
-  R(2, 200, 1, 44, C.wallLo);
-  R(1, 210, 2, 24, C.glass);
-  R(0, 236, 4, 1, C.gold);
-  // коврик у входа
-  R(4, 204, 20, 36, '#2a2438');
-  R(6, 206, 16, 32, '#332c44');
-
-
-  /* ---------- ХАРВИ (угловой) ---------- */
-  sofa(14, 92, 40);
-  bookshelf(128, 22, 24, 26);
-  plant(142, 104);
-  // картина на стене (правая)
-  R(126, 60, 20, 14, '#3b2a1c'); R(128, 62, 16, 10, '#1d2a3a');
-  R(130, 66, 12, 3, '#3e5a78'); R(136, 64, 3, 3, '#d9a94a');
-
-  /* ---------- ДОННА ---------- */
-  bookshelf(167, 22, 20, 40);
-  plant(236, 104);
-  R(226, 40, 16, 12, '#3b2a1c'); R(228, 42, 12, 8, '#40304f'); // арт на стене
-
-  /* ---------- ЛУИС ---------- */
-  bookshelf(263, 22, 20, 40);
-  plant(262, 104);
-  // «кошачья» картина Луиса
-  R(326, 22, 20, 16, '#3b2a1c'); R(328, 24, 16, 12, '#e2d6c0');
-  R(332, 29, 8, 6, '#3a2a20'); R(334, 27, 2, 3, '#3a2a20'); R(338, 27, 2, 3, '#3a2a20');
-  R(334, 31, 1, 1, '#c9c0a8'); R(338, 31, 1, 1, '#c9c0a8');
-
-  /* ---------- КУХНЯ ---------- */
-  // верхние шкафы
-  R(360, 4, 136, 12, '#5b4634'); R(360, 4, 136, 1, '#7a6149');
-  for (let i = 0; i < 136; i += 34) R(360 + i, 4, 1, 12, '#3a2a1c');
-  // столешница
-  R(360, 16, 136, 18, '#d3cbbb');
-  R(360, 16, 136, 2, '#e8e2d4');
-  R(360, 34, 136, 4, '#8b8272');
-  // кофемашина
-  R(366, 16, 18, 16, '#2a2530'); R(367, 17, 16, 6, '#3c3646');
-  R(371, 24, 8, 6, '#141118'); R(373, 26, 4, 3, '#d9a94a');
-  // чашки
-  R(387, 22, 4, 5, '#e8e2d4'); R(392, 23, 4, 5, '#e2d6c0'); R(397, 22, 4, 5, '#e8e2d4');
-  // раковина
-  R(440, 20, 26, 10, '#9aa2a8'); R(442, 22, 22, 6, '#6d757c');
-  // холодильник
-  R(354, 44, 18, 30, '#b6bcc2'); R(354, 44, 18, 2, '#d7dde3');
-  R(355, 50, 16, 1, '#8e959b'); R(368, 52, 2, 6, '#7a8187');
-  // обеденный стол
-  R(408, 78, 36, 4, '#6b4c30'); R(410, 82, 4, 16, '#4a3320'); R(438, 82, 4, 16, '#4a3320');
-  R(414, 82, 24, 14, '#7a5738');
-  R(424, 70, 8, 8, '#3d3a46'); R(424, 89, 8, 8, '#3d3a46');
-  // кулер
-  R(388, 60, 10, 16, '#dfe8f0'); R(390, 54, 6, 7, '#9cc7e0'); R(388, 74, 2, 4, '#8e959b'); R(396, 74, 2, 4, '#8e959b');
-
-  /* ---------- ПРИЁМНАЯ ---------- */
-  // вывеска Krutikov Lab: знак-логотип + пиксельные буквы
-  R(8, 168, 112, 36, '#171221');
-  R(8, 168, 112, 1, '#3e3358'); R(8, 203, 112, 1, '#0d0a16');
-  R(9, 169, 110, 1, '#2a2140');
-  if (logoImg.complete && logoImg.naturalWidth) X.drawImage(logoImg, 13, 172, 28, 28);
-  drawText(45, 180, 'KRUTIKOV LAB', '#efe9fa');
-  R(45, 190, 70, 1, '#5a4a86');
-  R(45, 192, 46, 1, '#3e3358');
-  // стойка ресепшн
-  R(54, 216, 66, 14, '#6b4c30'); R(54, 216, 66, 2, '#84603f');
-  R(54, 230, 66, 14, '#3f2c1c'); R(54, 243, 66, 1, '#26190f');
-  R(60, 220, 25, 4, '#141019');   // монитор ресепшн
-  plant(108, 250);
-  sofa(10, 254, 46);
-
-  /* ---------- БУЛЛПЕН ---------- */
-  // перегородки между рядами (лёгкие)
-  R(130, 178, 204, 1, 'rgba(255,255,255,.05)');
-  // пара растений
-  plant(132, 268); plant(322, 268);
-
-  /* ---------- ПЕРЕГОВОРКА ---------- */
-  R(353, 204, 78, 4, '#7a5738'); R(357, 208, 4, 16, '#4a3320'); R(423, 208, 4, 16, '#4a3320');
-  R(361, 208, 62, 10, '#8a6440'); R(361, 216, 62, 1, '#5b3f28');
-  // стулья
-  [[360, 188], [384, 188], [408, 188], [360, 232], [384, 232], [408, 232]].forEach(([cx, cy]) => {
-    R(cx - 6, cy, 12, 8, '#1c1728'); R(cx - 6, cy, 12, 1, '#2c2540');
-  });
-  // доска на правой стене
-  R(430, 180, 12, 26, '#e6e0d0'); R(432, 184, 8, 2, '#8a6440'); R(432, 189, 6, 2, '#8a6440'); R(432, 194, 7, 2, '#8a6440');
-
-  /* ---------- БИБЛИОТЕКА ---------- */
-  bookshelf(494, 172, 14, 108);
-  bookshelf(452, 172, 40, 22);
-  // кресло и лампа
-  R(460, 224, 22, 14, '#5a3a2a'); R(460, 224, 22, 3, '#7a5238');
-  R(482, 214, 2, 24, '#3b2a1c'); R(478, 210, 10, 6, '#d9a94a');
-
-  /* ---------- КОРИДОР: детали ---------- */
-  plant(4, 132); plant(497, 132);
-  // баскетбольное кольцо на стене коридора
-  R(299, 136, 18, 14, '#efe9fa');
-  R(302, 139, 12, 8, '#b8334a');
-  R(304, 141, 8, 4, '#efe9fa');
-  R(302, 150, 12, 2, '#e07b2e');
-  R(303, 152, 10, 1, '#b9581e');
-  R(304, 153, 1, 3, '#cfc8dc'); R(307, 153, 1, 3, '#cfc8dc'); R(310, 153, 1, 3, '#cfc8dc');
-  // светильники
-  for (let lx = 24; lx < 512; lx += 72) { R(lx, 130, 8, 2, '#ffe9a8'); R(lx + 2, 132, 4, 1, 'rgba(255,233,168,.35)'); }
-  // скамейка в коридоре
-  R(168, 146, 34, 5, '#3b2a1c'); R(170, 151, 3, 5, '#3b2a1c'); R(198, 151, 3, 5, '#3b2a1c');
+  // ---- мебель ----
+  // Харви
+  rug(28, 36, 64, 40); bookshelf(96, 20, 18, 28); plant(100, 58);
+  // Луис
+  rug(420, 36, 64, 40); bookshelf(486, 20, 20, 30); plant(492, 58);
+  // серверная
+  rack(8, 122); rack(30, 122); rack(8, 158);
+  R(110, 126, 4, 18, '#2b3038');
+  for (let i = 0; i < 4; i++) R(111, 128 + i * 4, 2, 2, i % 2 ? '#6ad06a' : '#e0c34a');
+  // стажёры
+  plant(126, 174); plant(372, 174);
+  // переговорка
+  meetTable();
+  // лобби
+  sofa(6, 250, 44, 26); omDesk(); plant(120, 264); receptionDesk(); plant(312, 262); sofa(430, 250, 56, 26); plant(492, 262);
+  // коридор
+  plant(4, 88); plant(494, 88); corridorLights();
 
   X = oldX;
   return b;
@@ -436,30 +444,50 @@ const BODY = [
 ];
 
 const PEOPLE = {
-  harvey:  { name: 'Харви Спектер',  role: 'Стратегия и продажи', pal: { hair: '#17141c', skin: '#e0b58f', suit: '#23232e', shirt: '#f2eef5', tie: '#8c2230', pants: '#1b1a22', shoes: '#0f0e13' }, hair: 'short' },
-  donna:   { name: 'Донна Полсен',   role: 'COO · Chief of Staff',       pal: { hair: '#a34a2a', skin: '#e6bd9a', suit: '#2a2033', shirt: '#f2eef5', tie: '#c9485b', pants: '#231b2b', shoes: '#0f0e13' }, hair: 'long' },
-  louis:   { name: 'Луис Литт',      role: 'Финансы и NocoDB',     pal: { hair: '#6a4526', skin: '#e3b992', suit: '#2c3a58', shirt: '#f2eef5', tie: '#d9a94a', pants: '#1f2a40', shoes: '#0f0e13' }, hair: 'short' },
-  rachel:  { name: 'Рэйчел Зейн',    role: 'ТЗ и сметы',           pal: { hair: '#2a1c17', skin: '#d9a87c', suit: '#2b3145', shirt: '#f2eef5', tie: '#5a7fc0', pants: '#1f2536', shoes: '#0f0e13' }, hair: 'long' },
-  benjamin:{ name: 'Бенджамин',      role: 'CTO, разработка',      pal: { hair: '#3a2b20', skin: '#e3b992', suit: '#2c4a45', shirt: '#dfe8e4', tie: '#3b7f58', pants: '#22352f', shoes: '#0f0e13' }, hair: 'short', glasses: true },
-  katrina: { name: 'Катрина Беннет', role: 'SMM и контент',        pal: { hair: '#d6b169', skin: '#e8c1a0', suit: '#25202c', shirt: '#f2eef5', tie: '#b8334a', pants: '#1c1823', shoes: '#0f0e13' }, hair: 'long' },
+  harvey:   { hair: 'short', pal: { hair: '#17141c', skin: '#e0b58f', suit: '#23232e', shirt: '#f2eef5', tie: '#8c2230', pants: '#1b1a22', shoes: '#0f0e13' } },
+  mike:     { hair: 'short', pal: { hair: '#4a3524', skin: '#e3bb95', suit: '#2f3a55', shirt: '#eef0f4', tie: '#7a8f4a', pants: '#26304a', shoes: '#0f0e13' } },
+  katrina:  { hair: 'long',  pal: { hair: '#d6b169', skin: '#e8c1a0', suit: '#25202c', shirt: '#f2eef5', tie: '#b8334a', pants: '#1c1823', shoes: '#0f0e13' } },
+  rachel:   { hair: 'long',  pal: { hair: '#2a1c17', skin: '#d9a87c', suit: '#2b3145', shirt: '#f2eef5', tie: '#5a7fc0', pants: '#1f2536', shoes: '#0f0e13' } },
+  donna:    { hair: 'long',  pal: { hair: '#a34a2a', skin: '#e6bd9a', suit: '#2a2033', shirt: '#f2eef5', tie: '#c9485b', pants: '#231b2b', shoes: '#0f0e13' } },
+  louis:    { hair: 'short', pal: { hair: '#6a4526', skin: '#e3b992', suit: '#2c3a58', shirt: '#f2eef5', tie: '#d9a94a', pants: '#1f2a40', shoes: '#0f0e13' } },
+  benjamin: { hair: 'short', pal: { hair: '#3a2b20', skin: '#e3b992', suit: '#2c4a45', shirt: '#dfe8e4', tie: '#3b7f58', pants: '#22352f', shoes: '#0f0e13' }, glasses: true },
 };
 
-// посадки: cx (центр стола), deskY (верх столешницы)
 const SEATS = {
-  harvey:   { cx: 84,  deskY: 56 },
-  donna:    { cx: 208, deskY: 56 },
-  louis:    { cx: 304, deskY: 56 },
-  rachel:   { cx: 166, deskY: 196 },
-  benjamin: { cx: 232, deskY: 196 },
-  katrina:  { cx: 298, deskY: 196 },
+  harvey:   { cx: 60,  deskY: 52 },
+  mike:     { cx: 154, deskY: 52 },
+  katrina:  { cx: 222, deskY: 52 },
+  rachel:   { cx: 290, deskY: 52 },
+  donna:    { cx: 358, deskY: 52 },
+  louis:    { cx: 452, deskY: 52 },
+  benjamin: { cx: 84,  deskY: 160 },
 };
-const HOT = [ { cx: 166, deskY: 252 }, { cx: 232, deskY: 252 }, { cx: 298, deskY: 252 } ];
+
+const HOT = [
+  { cx: 200, deskY: 144 }, { cx: 256, deskY: 144 }, { cx: 312, deskY: 144 },
+  { cx: 200, deskY: 180 }, { cx: 256, deskY: 180 }, { cx: 312, deskY: 180 },
+];
+
+const MEET = [
+  { cx: 428, py: 120 }, { cx: 452, py: 120 }, { cx: 476, py: 120 },
+  { cx: 404, py: 148 }, { cx: 500, py: 148 },
+  { cx: 428, py: 178 }, { cx: 476, py: 178 }, { cx: 452, py: 178 },
+];
+
+const INTERN_PALS = [
+  { hair: '#2b2118', skin: '#d9b08a', suit: '#2f3550', shirt: '#e8e4ee', tie: '#4d6b8a', pants: '#232a3f', shoes: '#111' },
+  { hair: '#4a3a28', skin: '#e0b894', suit: '#3a3a44', shirt: '#e8e4ee', tie: '#8a4a5a', pants: '#2a2a33', shoes: '#111' },
+  { hair: '#7a5a3a', skin: '#e8c8a0', suit: '#3d4a3d', shirt: '#e8e4ee', tie: '#6b7a4a', pants: '#2c362c', shoes: '#111' },
+  { hair: '#1f1a16', skin: '#c99b76', suit: '#4a3a52', shirt: '#ece8f0', tie: '#7a5a9c', pants: '#33283a', shoes: '#111' },
+  { hair: '#8a6a4a', skin: '#eac9a3', suit: '#3c4658', shirt: '#ece8e0', tie: '#c08a4a', pants: '#2c3443', shoes: '#111' },
+  { hair: '#5a5048', skin: '#dcae86', suit: '#55402f', shirt: '#efe9dc', tie: '#4a7a6a', pants: '#3b2c20', shoes: '#111' },
+];
 
 function drawPerson(x, y, pal, opt = {}) {
   const { hair = 'short', typing = false, step = 0, alpha = 1, glasses = false } = opt;
   X.save(); X.globalAlpha = alpha;
   if (hair === 'long') { R(x + 1, y + 3, 2, 10, pal.hair); R(x + 9, y + 3, 2, 10, pal.hair); }
-  const map = { h: pal.hair, s: pal.skin, e: '#1a1418', l: pal.lips || '#b2545a', j: pal.suit, w: pal.shirt, t: pal.tie, p: pal.pants, k: pal.shoes };
+  const map = { h: pal.hair, s: pal.skin, e: '#1a1418', l: '#b2545a', j: pal.suit, w: pal.shirt, t: pal.tie, p: pal.pants, k: pal.shoes };
   for (let r = 0; r < BODY.length; r++) {
     const row = BODY[r];
     for (let c = 0; c < row.length; c++) {
@@ -469,9 +497,8 @@ function drawPerson(x, y, pal, opt = {}) {
       X.fillRect(x + c, y + r, 1, 1);
     }
   }
-  if (glasses) { R(x + 2, y + 5, 8, 1, '#141221'); X.fillStyle = '#141221'; }
+  if (glasses) R(x + 2, y + 5, 8, 1, '#141221');
   if (typing) {
-    // качающиеся руки-печатки
     const hy = step % 2 ? y + 13 : y + 14;
     R(x + 1, hy, 2, 2, pal.skin);
     R(x + 9, hy, 2, 2, pal.skin);
@@ -479,7 +506,7 @@ function drawPerson(x, y, pal, opt = {}) {
   X.restore();
 }
 
-function bubble(cx, y, dots, col = '#efe9fa') { // маленькое облачко с точками
+function bubble(cx, y, dots, col = '#efe9fa') {
   R(cx - 6, y, 12, 7, col);
   R(cx - 5, y - 1, 10, 1, col);
   R(cx - 5, y + 7, 10, 1, col);
@@ -492,11 +519,12 @@ function bubble(cx, y, dots, col = '#efe9fa') { // маленькое облач
 /* =====================  СОСТОЯНИЕ  ===================== */
 let state = null;
 let selected = null;
-let lastFetch = 0, fetching = false, netOk = true;
+let netOk = true;
+let hotspots = [];
+const logoImg = new Image();
+logoImg.src = '/static/logo-mark-20.png';
 
 async function poll() {
-  if (fetching) return;
-  fetching = true;
   try {
     const r = await fetch('/api/state', { cache: 'no-store' });
     if (!r.ok) throw new Error('http ' + r.status);
@@ -504,11 +532,8 @@ async function poll() {
     netOk = !!state.hermes_ok;
   } catch (e) {
     netOk = false;
-  } finally {
-    fetching = false;
-    lastFetch = performance.now();
-    renderChips();
   }
+  renderChips();
 }
 
 function agentStatus(id) {
@@ -516,13 +541,13 @@ function agentStatus(id) {
   return state.agents.find(a => a.id === id) || null;
 }
 
-/* ---------- HTML-чипсы ---------- */
+/* ---------- HTML: чипсы, детали, статус связи ---------- */
 const chipsEl = document.getElementById('chips');
 const detailEl = document.getElementById('detail');
 const netEl = document.getElementById('net');
 
-const STATUS_RU = { working: 'работает', waiting: 'ждёт', offline: 'офлайн' };
-const STATUS_COL = { working: 'var(--green)', waiting: 'var(--gold)', offline: 'var(--grey)' };
+const STATUS_RU = { working: 'работает', waiting: 'ждёт', offline: 'офлайн', vacant: 'вакансия' };
+const STATUS_COL = { working: 'var(--green)', waiting: 'var(--gold)', offline: 'var(--grey)', vacant: '#8a7a63' };
 
 function agoText(s) {
   if (s == null) return 'нет сессий';
@@ -532,165 +557,183 @@ function agoText(s) {
   if (s < 86400) return Math.round(s / 3600) + ' ч назад';
   return Math.round(s / 86400) + ' дн назад';
 }
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 function renderChips() {
-  const order = ['harvey', 'donna', 'louis', 'rachel', 'benjamin', 'katrina'];
-  let html = '';
-  for (const id of order) {
-    const p = PEOPLE[id];
-    const st = agentStatus(id);
-    const status = st ? st.status : 'offline';
-    const line = st ? `${STATUS_RU[status]} · ${agoText(st.ago)}` : 'офлайн';
-    html += `<button class="chip${selected === id ? ' sel' : ''}" data-id="${id}">
-      <span class="dot" style="background:${STATUS_COL[status]}"></span>
-      <span><span class="nm">${p.name}</span><br><span class="rl">${p.role}</span><br><span class="st">${line}</span></span>
-    </button>`;
-  }
-  if (state && state.interns && state.interns.length) {
-    for (let i = 0; i < state.interns.length; i++) {
-      const it = state.interns[i];
-      html += `<button class="chip hot" data-intern="${i}">
-        <span class="dot" style="background:#7d6ab0"></span>
-        <span><span class="nm">Стажёр #${i + 1}</span><br><span class="rl">субагент · ${STATUS_RU[it.status]}</span><br><span class="st">${it.title || 'задача'} · ${agoText(it.ago)}</span></span>
-      </button>`;
-    }
-  }
-  chipsEl.innerHTML = html;
-
   netEl.className = 'net' + (netOk ? '' : ' bad');
   netEl.querySelector('span').textContent = netOk ? 'Гермес на связи' : (state ? 'Гермес недоступен' : 'нет связи с Гермесом');
+  if (!state || !state.agents) { chipsEl.innerHTML = ''; detailEl.textContent = ''; return; }
 
-  // детали по выбранному
-  if (selected && PEOPLE[selected]) {
-    const p = PEOPLE[selected]; const st = agentStatus(selected);
-    if (st) {
-      detailEl.innerHTML = `<b>${p.name}</b> · ${p.role} — ${STATUS_RU[st.status]}${st.ago != null ? ', ' + agoText(st.ago) : ''}` +
-        (st.title ? ` · «${escapeHtml(st.title)}»` : '') + (st.activity ? ` · ${escapeHtml(st.activity)}` : '');
-    }
-  } else { detailEl.textContent = ''; }
+  let html = '';
+  if (state.meeting && state.meeting.active) {
+    html += `<div class="meetbanner">Переговорка · общий чат: ${escapeHtml(state.meeting.title || '')}${state.meeting.ago != null ? ' · ' + agoText(state.meeting.ago) : ''}</div>`;
+  }
+  for (const a of state.agents) {
+    const st = a.status || 'offline';
+    const sub = st === 'vacant' ? 'вакансия · место свободно' : a.nodb ? 'профиль ещё не заведён' : (STATUS_RU[st] || st) + (a.ago != null ? ' · ' + agoText(a.ago) : '');
+    html += `<button class="chip${selected === a.id ? ' sel' : ''}${st === 'vacant' ? ' vacant' : ''}" data-id="${a.id}">
+      <span class="dot" style="background:${STATUS_COL[st] || 'var(--grey)'}"></span>
+      <span><span class="nm">${escapeHtml(a.name)}</span><br><span class="rl">${escapeHtml(a.role)}</span><br><span class="st">${sub}</span></span>
+    </button>`;
+  }
+  const interns = state.interns || [];
+  for (let i = 0; i < interns.length; i++) {
+    const it = interns[i];
+    html += `<button class="chip hot${selected === 'intern' + i ? ' sel' : ''}" data-intern="${i}">
+      <span class="dot" style="background:#7d6ab0"></span>
+      <span><span class="nm">Стажёр #${i + 1}</span><br><span class="rl">субагент · ${STATUS_RU[it.status] || it.status}</span><br><span class="st">${escapeHtml(it.title || 'задача')} · ${agoText(it.ago)}</span></span>
+    </button>`;
+  }
+  chipsEl.innerHTML = html;
+  renderDetail();
 }
-function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function renderDetail() {
+  if (!selected || !state) { detailEl.textContent = ''; return; }
+  if (selected.indexOf('intern') === 0) {
+    const i = +selected.slice(6), it = (state.interns || [])[i];
+    if (it) detailEl.innerHTML = `<b>Стажёр #${i + 1}</b> — ${STATUS_RU[it.status] || it.status} · ${agoText(it.ago)} · «${escapeHtml(it.title || 'задача')}»`;
+    return;
+  }
+  const a = (state.agents || []).find(x => x.id === selected);
+  if (!a) { detailEl.textContent = ''; return; }
+  let s = `<b>${escapeHtml(a.name)}</b> · ${escapeHtml(a.role)} — ${STATUS_RU[a.status] || a.status}`;
+  if (a.ago != null) s += ', ' + agoText(a.ago);
+  if (a.nodb) s += ' · профиль ещё не заведён — как появится, займёт этот кабинет';
+  if (a.status !== 'vacant' && a.title) s += ` · «${escapeHtml(a.title)}»`;
+  if (a.activity) s += ` · ${escapeHtml(a.activity)}`;
+  detailEl.innerHTML = s;
+}
 
 chipsEl.addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
-  selected = b.dataset.id || null;
+  if (b.dataset.intern != null) selected = 'intern' + b.dataset.intern;
+  else selected = b.dataset.id || null;
   renderChips();
 });
 
-/* ---------- клик по канвасу ---------- */
 cv.addEventListener('click', ev => {
   const rect = cv.getBoundingClientRect();
   const x = (ev.clientX - rect.left) / rect.width * W;
   const y = (ev.clientY - rect.top) / rect.height * H;
-  let hit = null;
-  for (const id of Object.keys(SEATS)) {
-    const s = SEATS[id];
-    if (x >= s.cx - 26 && x <= s.cx + 26 && y >= s.deskY - 30 && y <= s.deskY + 20) hit = id;
+  for (const h of hotspots) {
+    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) { selected = h.id; renderChips(); break; }
   }
-  if (hit) { selected = hit; renderChips(); }
 });
 
 /* =====================  ОТРИСОВКА  ===================== */
 let bg;
 
-function render() {
-  if (!bg) return;
-  X = ctx;
-  ctx.drawImage(bg, 0, 0);
-  const t = performance.now() / 1000;
-  const order = ['harvey', 'donna', 'louis', 'rachel', 'benjamin', 'katrina'];
-
-  for (const id of order) {
-    const s = SEATS[id], p = PEOPLE[id], st = agentStatus(id);
-    const status = st ? st.status : 'offline';
-    const working = status === 'working';
-    const typing = working && (Math.floor(t * 2.4) % 2 === 0);
-    const alpha = status === 'offline' ? 0.55 : 1;
-
-    // мягкий «пульс» монитора у работающего
-    if (working) { R(s.cx - 6, s.deskY - 1, 12, 1, 'rgba(140,220,255,.22)'); }
-
-    drawPerson(s.cx - 6, s.deskY - 14, p.pal, { hair: p.hair, typing, step: Math.floor(t * 2.4), alpha, glasses: !!p.glasses });
-    desk(s.cx - 26, s.deskY, 52);
-    monitor(s.cx, s.deskY + 1);
-    // кружка
-    R(s.cx + 18, s.deskY + 4, 3, 3, '#e8e2d4');
-
-    if (working) {
-      bubble(s.cx, s.deskY - 32, 1 + (Math.floor(t * 3) % 3));
-    }
-    if (selected === id) {
-      const bob = Math.floor(t * 3) % 2;
-      R(s.cx - 2, s.deskY - 24 - bob, 4, 2, C.gold);
-      R(s.cx - 1, s.deskY - 22 - bob, 2, 1, C.gold);
-    }
-  }
-
-  // стажёры на горячих столах
-  const interns = (state && state.interns) || [];
-  for (let i = 0; i < HOT.length; i++) {
-    const s = HOT[i];
-    const it = interns[i];
-    if (it) {
-      const working = it.status === 'working';
-      const typing = working && (Math.floor(t * 2.4) % 2 === 0);
-      const pal = INTERN_PALS[i % INTERN_PALS.length];
-      if (working) R(s.cx - 6, s.deskY - 1, 12, 1, 'rgba(140,220,255,.22)');
-      drawPerson(s.cx - 6, s.deskY - 14, pal, { hair: pal.hair, typing, step: Math.floor(t * 2.4), glasses: i === 1 });
-      desk(s.cx - 22, s.deskY, 44);
-      monitor(s.cx, s.deskY + 1);
-      if (working) bubble(s.cx, s.deskY - 32, 1 + (Math.floor(t * 3 + i) % 3));
-      if (selected === 'intern' + i) { R(s.cx - 2, s.deskY - 24, 4, 2, C.gold); }
-    } else {
-      // пустой горячий стол
-      desk(s.cx - 22, s.deskY, 44);
-      monitor(s.cx, s.deskY + 1);
-    }
-  }
-
-  // пар от кофемашины (кухня)
-  const sp = Math.floor(t * 2) % 3;
-  if (sp === 0) R(374, 12, 2, 2, 'rgba(255,255,255,.25)');
-  if (sp === 1) R(375, 9, 2, 2, 'rgba(255,255,255,.3)');
-  if (sp === 2) R(373, 7, 2, 2, 'rgba(255,255,255,.2)');
+const NAME_LABELS = { harvey: 'HARVEY', mike: 'MIKE', katrina: 'KATRINA', rachel: 'RACHEL', donna: 'DONNA', louis: 'LOUIS', benjamin: 'BENJAMIN' };
+function namePlate(cx, y, text) {
+  const w = text.length * 6 - 1, x = Math.round(cx - w / 2);
+  R(x - 3, y - 1, w + 6, 9, 'rgba(32,22,10,.72)');
+  drawText(x, y, text, '#f4e9cf');
 }
 
-const INTERN_PALS = [
-  { hair: '#2b2118', skin: '#d9b08a', suit: '#2f3550', shirt: '#e8e4ee', tie: '#4d6b8a', pants: '#232a3f', shoes: '#111' },
-  { hair: '#4a3a28', skin: '#cfe0e8', suit: '#3a3a44', shirt: '#e8e4ee', tie: '#8a4a5a', pants: '#2a2a33', shoes: '#111' },
-  { hair: '#7a5a3a', skin: '#e8c8a0', suit: '#3d4a3d', shirt: '#e8e4ee', tie: '#6b7a4a', pants: '#2c362c', shoes: '#111' },
-];
-INTERN_PALS.forEach(p => { p.skin = p.skin === '#cfe0e8' ? '#e0b894' : p.skin; });
+function marker(cx, deskY) {
+  const b = Math.floor(performance.now() / 350) % 2;
+  R(cx - 26, deskY - 1 - b, 4, 1, C.gold); R(cx - 26, deskY - 1 - b, 1, 4, C.gold);
+  R(cx + 22, deskY - 1 - b, 4, 1, C.gold); R(cx + 25, deskY - 1 - b, 1, 4, C.gold);
+  R(cx - 26, deskY + 18 + b, 4, 1, C.gold); R(cx - 26, deskY + 15 + b, 1, 4, C.gold);
+  R(cx + 22, deskY + 18 + b, 4, 1, C.gold); R(cx + 25, deskY + 15 + b, 1, 4, C.gold);
+}
+function markerHead(cx, y) {
+  const b = Math.floor(performance.now() / 350) % 2;
+  R(cx - 2, y - 4 - b, 4, 2, C.gold); R(cx - 1, y - 2 - b, 2, 1, C.gold);
+}
 
-/* ---------- часы ---------- */
+function drawSeat(id, t) {
+  const s = SEATS[id], p = PEOPLE[id], st = agentStatus(id);
+  const status = st ? st.status : 'offline';
+  const working = status === 'working';
+  const typing = working && (Math.floor(t * 2.4) % 2 === 0);
+  const alpha = status === 'offline' ? 0.5 : 1;
+
+  chairBack(s.cx, s.deskY - 20);
+  drawPerson(s.cx - 6, s.deskY - 14, p.pal, { hair: p.hair, typing, step: Math.floor(t * 2.4), alpha, glasses: !!p.glasses });
+  desk(s.cx - 24, s.deskY, 48);
+  monitor(s.cx, s.deskY + 1);
+  R(s.cx + 17, s.deskY + 3, 3, 3, '#e6dcc4');
+  namePlate(s.cx, s.deskY + 21, NAME_LABELS[id]);
+  if (working) bubble(s.cx, s.deskY - 33, 1 + (Math.floor(t * 3) % 3));
+  if (selected === id) marker(s.cx, s.deskY);
+  hotspots.push({ id, x: s.cx - 26, y: s.deskY - 34, w: 52, h: 54 });
+}
+
+function drawInterns(t) {
+  const interns = (state && state.interns) || [];
+  for (let i = 0; i < HOT.length; i++) {
+    const s = HOT[i], it = interns[i];
+    if (it) {
+      const pal = INTERN_PALS[i % INTERN_PALS.length];
+      const working = it.status === 'working';
+      const typing = working && (Math.floor(t * 2.4) % 2 === 0);
+      chairBack(s.cx, s.deskY - 20);
+      drawPerson(s.cx - 6, s.deskY - 14, pal, { hair: pal.hair, typing, step: Math.floor(t * 2.4), alpha: it.status === 'offline' ? 0.5 : 1 });
+    }
+    desk(s.cx - 22, s.deskY, 44);
+    monitor(s.cx, s.deskY + 1);
+    if (it) {
+      if (it.status === 'working') bubble(s.cx, s.deskY - 33, 1 + (Math.floor(t * 3 + i) % 3));
+      if (selected === 'intern' + i) marker(s.cx, s.deskY);
+      hotspots.push({ id: 'intern' + i, x: s.cx - 24, y: s.deskY - 34, w: 48, h: 54 });
+    }
+  }
+}
+
+function drawMeeting(t) {
+  const order = ['harvey', 'donna', 'louis', 'mike', 'katrina', 'rachel', 'benjamin'];
+  order.forEach((id, i) => {
+    const m = MEET[i], p = PEOPLE[id];
+    const st = agentStatus(id);
+    const status = st ? st.status : 'offline';
+    drawPerson(m.cx - 6, m.py, p.pal, { hair: p.hair, typing: false, alpha: status === 'offline' ? 0.5 : 1, glasses: !!p.glasses });
+    if (selected === id) markerHead(m.cx, m.py);
+    hotspots.push({ id, x: m.cx - 8, y: m.py - 4, w: 16, h: 24 });
+  });
+  bubble(452, 148, 1 + (Math.floor(t * 3) % 3));
+}
+
+function render() {
+  X = ctx;
+  hotspots = [];
+  ctx.drawImage(bg, 0, 0);
+  if (logoImg.complete && logoImg.naturalWidth) ctx.drawImage(logoImg, 206, 207, 14, 14);
+
+  const t = performance.now() / 1000;
+  const meeting = !!(state && state.meeting && state.meeting.active);
+  const names = ['harvey', 'mike', 'katrina', 'rachel', 'donna', 'louis', 'benjamin'];
+
+  if (!meeting) {
+    for (const id of names) drawSeat(id, t);
+  } else {
+    for (const id of names) { const s = SEATS[id]; desk(s.cx - 24, s.deskY, 48); monitor(s.cx, s.deskY + 1); }
+    drawMeeting(t);
+  }
+  drawInterns(t);
+  namePlate(94, 262, 'VACANT');
+}
+
 function tickClock() {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
   document.getElementById('clock').textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
 }
 
-/* ---------- цикл ---------- */
 let lastDraw = 0;
 function loop(ts) {
   requestAnimationFrame(loop);
-  if (ts - lastDraw < 70) return;   // ~14 fps, экономим Raspberry Pi
+  if (ts - lastDraw < 70) return;
   lastDraw = ts;
   render();
 }
 
-const logoImg = new Image();
-function startOffice() {
-  if (bg) return;
-  bg = buildStatic();
-  window.__officeReady = true;
-}
-logoImg.onload = startOffice;
-logoImg.onerror = startOffice;
-logoImg.src = '/static/logo-mark-28.png';
-
+bg = buildStatic();
 tickClock(); setInterval(tickClock, 1000);
 poll(); setInterval(poll, 3000);
 requestAnimationFrame(loop);
+window.__officeReady = true;
 
 })();
 </script>

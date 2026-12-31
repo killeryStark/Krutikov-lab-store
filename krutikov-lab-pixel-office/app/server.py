@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """Krutikov Lab — pixel office.
 
-Tiny stdlib HTTP server: serves the static pixel office page and a JSON
-`/api/state` built from Hermes Agent's SQLite state databases (read-only).
+Tiny stdlib HTTP server: serves the pixel office page and /api/state built from
+Hermes Agent's SQLite state databases (read-only).
 
 Hermes home is mounted at $HERMES_MOUNT (default /hermes):
   /hermes/state.db                    — default profile (Donna)
   /hermes/profiles/<profile>/state.db — named agent profiles
+
+Layout of the office (see static/index.html):
+  top row     harvey · mike · katrina · rachel · donna · louis
+  left        server room (benjamin)
+  center      interns = delegated sub-agents (children of any session)
+  right       meeting room — active when a group chat is live (chat_type group…)
+  bottom      reception (office manager seat is still vacant)
 """
 import json
 import os
@@ -21,16 +28,22 @@ PORT = int(os.environ.get("PORT", "3000"))
 
 WORKING_S = 180      # activity newer than this => "working"
 WAITING_S = 1800     # activity newer than this => "waiting", otherwise "offline"
-MAX_INTERNS = 3
+MEETING_S = 900      # a live group chat pulls everybody to the meeting room
+MAX_INTERNS = 6      # seats at the intern desks in the middle of the office
 
 AGENTS = [
-    {"id": "harvey", "profile": "harvey-spektr", "name": "Харви Спектер", "role": "Стратегия и продажи"},
-    {"id": "donna", "profile": "default", "name": "Донна Полсен", "role": "COO · Chief of Staff"},
-    {"id": "louis", "profile": "louis-litt", "name": "Луис Литт", "role": "Финансы и NocoDB"},
-    {"id": "rachel", "profile": "rachel-zain", "name": "Рэйчел Зейн", "role": "ТЗ и сметы"},
-    {"id": "benjamin", "profile": "benjamin", "name": "Бенджамин", "role": "CTO, разработка"},
-    {"id": "katrina", "profile": "katrina-bennet", "name": "Катрина Беннет", "role": "SMM и контент"},
+    {"id": "harvey",   "profile": "harvey-spektr",  "name": "Харви Спектер",  "role": "Стратегия и продажи"},
+    {"id": "mike",     "profile": "mike",           "name": "Майк Росс",      "role": "Ассоциированный юрист"},
+    {"id": "katrina",  "profile": "katrina-bennet", "name": "Катрина Беннет", "role": "SMM и контент"},
+    {"id": "rachel",   "profile": "rachel-zain",    "name": "Рэйчел Зейн",    "role": "ТЗ и сметы"},
+    {"id": "donna",    "profile": "default",        "name": "Донна Полсен",   "role": "COO · Chief of Staff"},
+    {"id": "louis",    "profile": "louis-litt",     "name": "Луис Литт",      "role": "Финансы и NocoDB"},
+    {"id": "benjamin", "profile": "benjamin",       "name": "Бенджамин",      "role": "CTO · серверная"},
+    {"id": "office",   "profile": None,             "name": "Офис-менеджер",  "role": "вакансия"},
 ]
+
+# chat_type values that mean "общий чат" (a group conversation, not a DM)
+GROUP_TYPES = ("group", "supergroup", "guild", "forum", "topic", "room", "thread")
 
 _cache = {"t": 0.0, "v": None}
 
@@ -41,14 +54,50 @@ def db_path(profile: str) -> Path:
     return HERMES / "profiles" / profile / "state.db"
 
 
+def _resolve_profile(name):
+    """Find a profile dir for an agent id/name ('mike' -> 'mike-ross' if exists)."""
+    if not name:
+        return None
+    if name == "default":
+        return "default"
+    if (HERMES / "profiles" / name).is_dir():
+        return name
+    parent = HERMES / "profiles"
+    try:
+        if parent.is_dir():
+            for d in sorted(parent.iterdir()):
+                if d.is_dir() and d.name.lower().startswith(name.lower()):
+                    return d.name
+    except OSError:
+        pass
+    return name
+
+
 def _connect(path: Path) -> sqlite3.Connection:
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1.5)
     con.row_factory = sqlite3.Row
     return con
 
 
-def _latest_session(profile: str):
+def _dbs():
+    """All profile DBs referenced by AGENTS (tag, path)."""
+    out, seen = [], set()
+    for a in AGENTS:
+        prof = _resolve_profile(a.get("profile"))
+        if not prof:
+            continue
+        p = db_path(prof)
+        if p in seen:
+            continue
+        seen.add(p)
+        out.append((prof, p))
+    return out
+
+
+def _latest_session(profile):
     """Latest root-level session of a profile (or None)."""
+    if not profile:
+        return None
     path = db_path(profile)
     if not path.is_file():
         return None
@@ -56,7 +105,7 @@ def _latest_session(profile: str):
         con = _connect(path)
         try:
             row = con.execute(
-                "SELECT id, title, source, last_activity_at, last_activity_description, "
+                "SELECT id, title, source, chat_type, last_activity_at, last_activity_description, "
                 "       started_at, ended_at, message_count, tool_call_count "
                 "FROM sessions "
                 "WHERE archived = 0 AND parent_session_id IS NULL "
@@ -78,6 +127,7 @@ def _latest_session(profile: str):
         "id": row["id"],
         "title": row["title"] or "",
         "source": row["source"] or "",
+        "chat_type": row["chat_type"] or "",
         "ts": float(ts),
         "activity": row["last_activity_description"] or "",
         "active": bool(active),
@@ -86,14 +136,12 @@ def _latest_session(profile: str):
 
 
 def _child_sessions():
-    """Recent delegated / child sessions across all profile DBs."""
+    """Recent delegated / child sessions across all profile DBs (=> interns)."""
     out = []
-    paths = [db_path("default")] + [db_path(a["profile"]) for a in AGENTS if a["profile"] != "default"]
     seen = set()
-    for path in paths:
+    for tag, path in _dbs():
         if not path.is_file():
             continue
-        tag = "default" if path == db_path("default") else path.parent.name
         try:
             con = _connect(path)
             try:
@@ -131,6 +179,47 @@ def _child_sessions():
     return out
 
 
+def _meeting(now):
+    """A live group chat gathers everybody in the meeting room."""
+    best = None
+    marks = ",".join("?" * len(GROUP_TYPES))
+    for tag, path in _dbs():
+        if not path.is_file():
+            continue
+        try:
+            con = _connect(path)
+            try:
+                row = con.execute(
+                    "SELECT id, title, display_name, chat_type, source, last_activity_at, started_at "
+                    "FROM sessions WHERE archived = 0 AND chat_type IN (%s) "
+                    "ORDER BY COALESCE(last_activity_at, started_at, 0) DESC LIMIT 1" % marks,
+                    GROUP_TYPES,
+                ).fetchone()
+            finally:
+                con.close()
+        except sqlite3.Error:
+            continue
+        if row is None:
+            continue
+        ts = float(row["last_activity_at"] or row["started_at"] or 0)
+        if best is None or ts > best["ts"]:
+            best = {
+                "ts": ts,
+                "title": row["title"] or row["display_name"] or "общий чат",
+                "source": row["source"] or "",
+                "profile": tag,
+            }
+    if best is None:
+        return {"active": False, "title": "", "source": "", "ago": None}
+    age = max(0.0, now - best["ts"])
+    return {
+        "active": age < MEETING_S,
+        "title": best["title"],
+        "source": best["source"],
+        "ago": round(age, 1),
+    }
+
+
 def _status(age, active):
     if active or age < WORKING_S:
         return "working"
@@ -139,13 +228,36 @@ def _status(age, active):
     return "offline"
 
 
+def _demo():
+    """PO_DEMO=1 — локальная визуальная проверка (в продакшене не выставляется)."""
+    return os.environ.get("PO_DEMO") == "1"
+
+
 def build_state():
     now = time.time()
     agents = []
     for a in AGENTS:
-        s = _latest_session(a["profile"])
+        profile = a.get("profile")
+        if profile is None:
+            agents.append(
+                {
+                    **a,
+                    "status": "vacant",
+                    "title": "место свободно",
+                    "activity": "",
+                    "source": "",
+                    "ago": None,
+                    "active": False,
+                }
+            )
+            continue
+        prof = _resolve_profile(profile)
+        s = _latest_session(prof)
         if s is None:
-            agents.append({**a, "status": "offline", "title": "", "activity": "", "source": "", "ago": None, "active": False})
+            has_db = bool(prof) and db_path(prof).is_file()
+            agents.append(
+                {**a, "status": "offline", "title": "", "activity": "", "source": "", "ago": None, "active": False, "nodb": not has_db}
+            )
             continue
         age = max(0.0, now - s["ts"])
         agents.append(
@@ -157,6 +269,7 @@ def build_state():
                 "source": s["source"],
                 "ago": round(age, 1),
                 "active": s["active"],
+                "nodb": False,
             }
         )
 
@@ -179,11 +292,22 @@ def build_state():
         if len(interns) >= MAX_INTERNS:
             break
 
+    meeting = _meeting(now)
+    if _demo():
+        interns = interns or [
+            {"id": "d1", "title": "Спарсить вакансии", "source": "cli", "status": "working", "ago": 4.0, "active": True},
+            {"id": "d2", "title": "Смета для клиента", "source": "cli", "status": "working", "ago": 12.0, "active": True},
+            {"id": "d3", "title": "Промпты для Reels", "source": "cli", "status": "waiting", "ago": 300.0, "active": False},
+            {"id": "d4", "title": "Проверить договор", "source": "cli", "status": "waiting", "ago": 620.0, "active": False},
+        ]
+        meeting = {"active": True, "title": "Общий чат: запуск недели", "source": "demo", "ago": 25.0}
+
     return {
         "now": now,
         "hermes_ok": HERMES.is_dir(),
         "agents": agents,
         "interns": interns,
+        "meeting": meeting,
     }
 
 
@@ -197,7 +321,7 @@ def get_state():
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "KrutikovOffice/1.0"
+    server_version = "KrutikovOffice/1.1"
 
     def log_message(self, fmt, *args):  # quiet logs
         pass
@@ -216,13 +340,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
-        if path == "/health":
+        if path in ("/health", "/api/health"):
             return self._send(200, json.dumps({"ok": True}), "application/json")
         if path == "/api/state":
             try:
                 payload = json.dumps(get_state(), ensure_ascii=False)
             except Exception as exc:  # never kill the dashboard
-                payload = json.dumps({"now": time.time(), "hermes_ok": False, "agents": [], "interns": [], "error": str(exc)})
+                payload = json.dumps(
+                    {
+                        "now": time.time(),
+                        "hermes_ok": False,
+                        "agents": [],
+                        "interns": [],
+                        "meeting": {"active": False},
+                        "error": str(exc),
+                    }
+                )
             return self._send(200, payload, "application/json")
         if path in ("/", "/index.html"):
             return self._serve_file(STATIC / "index.html", "text/html; charset=utf-8")

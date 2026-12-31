@@ -284,15 +284,20 @@ function buildStatic() {
   // стены
   Object.values(ROOMS).forEach(walls);
 
-  // проёмы/двери — плитка коридора в разрыве стены
-  eraseDoor(68, 124, 24, 4, C.corB);
-  eraseDoor(196, 124, 24, 4, C.corB);
-  eraseDoor(284, 124, 24, 4, C.corB);
-  eraseDoor(400, 124, 44, 4, C.corB);
-  eraseDoor(44, 160, 24, 4, C.corB);
-  eraseDoor(216, 160, 48, 4, C.corB);
-  eraseDoor(372, 160, 24, 4, C.corB);
-  eraseDoor(468, 160, 24, 4, C.corB);
+  // проёмы/двери — светлая плитка порога в разрыве стены
+  const SILL = '#8a8399';
+  eraseDoor(68, 124, 24, 4, SILL);
+  eraseDoor(196, 124, 24, 4, SILL);
+  eraseDoor(284, 124, 24, 4, SILL);
+  eraseDoor(400, 124, 44, 4, SILL);
+  eraseDoor(44, 160, 24, 4, SILL);
+  eraseDoor(216, 160, 48, 4, SILL);
+  eraseDoor(372, 160, 24, 4, SILL);
+  eraseDoor(468, 160, 24, 4, SILL);
+  // тёмные косяки по краям проёмов
+  [[68,124,24],[196,124,24],[284,124,24],[400,124,44],[44,160,24],[216,160,48],[372,160,24],[468,160,24]].forEach(([x,y,w]) => {
+    R(x, y, 1, 4, '#2a2338'); R(x + w - 1, y, 1, 4, '#2a2338');
+  });
 
   // входная дверь приёмной (слева) — стекло
   R(0, 200, 4, 44, C.glass2);

@@ -100,6 +100,12 @@
      ряд 2 — шаг «лицом влево» (4 кадра)
      ряд 3 — шаг «спиной» (4 кадра)
      ряд 4 — стойка | с портфелем | СИДИТ | жест
+
+   Жизнь: у каждого агента маршрут по графу проходов (кабинет → дверь →
+   коридор → переговорка/ресепшн/чужой кабинет). Работает — сидит за столом;
+   после завершённой задачи 10 минут «готов» сидит на месте; затем начинает
+   бродить: постоять, сходить к коллеге, вернуться. Над кабинетом — баблы
+   «чаты N» и «задачи N».
    ===================================================================== */
 const W = 1152, H = 864;
 const cv = document.getElementById('office');
@@ -155,12 +161,13 @@ const INTERN_SEATS = [
 const CELL = 200;        // клетка в атласе
 const SPR_SIZE = 80;     // размер клетки на канвасе (1152×864)
 const AX = 0.42, AY = 0.672;   // точка «таз на сиденье» в клетке (сидячий кадр)
-const WALK_AX = 0.5, WALK_AY = 0.95;  // «ступни» в клетке (кадры ходьбы)
+const WALK_AX = 0.5, WALK_AY = 0.95;  // «ступни» в клетке (кадры ходьбы/стойки)
 
 /* =====================  СОСТОЯНИЕ  ===================== */
 const QS = new URLSearchParams(location.search);
 const FORCE_ALL = QS.get('all') === '1';     // отладка: все агенты на местах
 const FORCE_MEET = QS.get('meet') === '1';   // отладка: принудительно общий чат
+const FORCE_READY = QS.get('ready') === '1'; // отладка: показать «готов» у всех
 let state = null;
 let netOk = true;
 let selected = null;
@@ -199,7 +206,7 @@ function agoText(s) {
   if (s < 86400) return Math.round(s / 3600) + ' ч назад';
   return Math.round(s / 86400) + ' дн назад';
 }
-function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function escapeHtml(s) { return String(s).replace(/[&<>\"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c])); }
 
 function renderChips() {
   netEl.className = 'net' + (netOk ? '' : ' bad');
@@ -244,6 +251,7 @@ function renderDetail() {
   if (a.nodb) s += ' · профиль ещё не заведён — как появится, займёт этот кабинет';
   if (a.status !== 'vacant' && a.title) s += ` · «${escapeHtml(a.title)}»`;
   if (a.activity) s += ` · ${escapeHtml(a.activity)}`;
+  if (a.chats != null) s += ` · чаты: ${a.chats}, задачи: ${a.tasks || 0}`;
   detailEl.innerHTML = s;
 }
 
@@ -263,30 +271,211 @@ cv.addEventListener('click', ev => {
   }
 });
 
-/* =====================  АНИМАЦИЯ  ===================== */
-const pos = {};
+/* =====================  НАВИГАЦИЯ (граф проходов)  ===================== */
+/* узлы — свободные точки пола: двери кабинетов, коридоры, ресепшн, переговорка */
+const NAV = {
+  dh: [300, 325], dm: [405, 248], dd: [545, 220], dr: [680, 270],
+  dk: [825, 350], dl: [955, 425], db: [220, 470],
+  w:  [350, 400], n1: [450, 285], n2: [530, 295], n3: [640, 300],
+  e:  [800, 420], e2: [900, 430],
+  sw: [420, 530], se: [725, 540],
+  rv: [570, 600], rec: [585, 650], ent: [510, 790],
+  mw: [780, 585], mm: [910, 620],
+};
+const NAV_EDGES = [
+  ['dh', 'w'], ['dm', 'n1'], ['dd', 'n2'], ['dr', 'n3'], ['dk', 'e'], ['dl', 'e2'], ['db', 'w'],
+  ['w', 'n1'], ['n1', 'n2'], ['n2', 'n3'], ['n3', 'e'], ['e', 'e2'],
+  ['w', 'sw'], ['sw', 'rv'], ['rv', 'se'], ['se', 'e'], ['rv', 'rec'], ['rec', 'ent'],
+  ['se', 'mw'], ['mw', 'mm'],
+];
+const DOOR = { harvey: 'dh', mike: 'dm', donna: 'dd', rachel: 'dr', katrina: 'dk', louis: 'dl', benjamin: 'db' };
+const DOOR_TO = { dh: 'harvey', dm: 'mike', dd: 'donna', dr: 'rachel', dk: 'katrina', dl: 'louis', db: 'benjamin' };
+
+const NODE_POS = {}, ADJ = {};
+function nAdd(id, x, y) { NODE_POS[id] = [x, y]; ADJ[id] = []; }
+function nEdge(a, b) { ADJ[a].push(b); ADJ[b].push(a); }
+
+for (const k in NAV) nAdd(k, NAV[k][0], NAV[k][1]);
+for (const [a, b] of NAV_EDGES) nEdge(a, b);
+for (const id of SPR_IDS) {
+  nAdd('seat_' + id, SEATS[id].x, SEATS[id].y);
+  nEdge('seat_' + id, DOOR[id]);
+  nAdd('meet_' + id, MEET[id].x, MEET[id].y);
+  nEdge('meet_' + id, 'mm');
+}
+
+function route(from, to) {
+  if (from === to) return [to];
+  const prev = { [from]: null };
+  const q = [from];
+  for (let i = 0; i < q.length; i++) {
+    const cur = q[i];
+    for (const nx of (ADJ[cur] || [])) {
+      if (nx in prev) continue;
+      prev[nx] = cur;
+      if (nx === to) {
+        const out = [];
+        for (let n = to; n !== null; n = prev[n]) out.unshift(n);
+        return out.slice(1);
+      }
+      q.push(nx);
+    }
+  }
+  return null;
+}
+
+/* =====================  ЖИЗНЬ  ===================== */
+const pos = {};      // x, y, dx, dy, moving, node, route[]
+const LIFE = {};     // mode: sit|walk|stand|talk, until, talkingTo, lastDest, locked
 let lastT = 0;
-const SPEED = 95;   // px/сек по канвасу
+const SPEED = 70;          // px/сек
+const MAX_WALKERS = 2;     // одновременно гуляют не больше двух
+const READY_S = 600;       // 10 минут «готов» после завершённой задачи
+
+function nowS() { return Date.now() / 1000; }
+function rand(a, b) { return a + Math.random() * (b - a); }
+
+function isReady(a) {
+  if (FORCE_READY) return true;
+  return !!(a && a.done_ago != null && a.done_ago < READY_S);
+}
+
+function initAgent(id) {
+  pos[id] = { x: SEATS[id].x, y: SEATS[id].y, dx: 0, dy: 0, moving: false,
+              node: 'seat_' + id, route: [] };
+  LIFE[id] = { mode: 'sit', until: nowS() + rand(8, 35), talkingTo: null, lastDest: null, locked: true };
+}
+
+function walkers() {
+  let n = 0;
+  for (const id of SPR_IDS) if (pos[id] && pos[id].route && pos[id].route.length) n++;
+  return n;
+}
+
+function freeNode(n, self) {
+  for (const o of SPR_IDS) {
+    if (o === self) continue;
+    const q = pos[o]; if (!q) continue;
+    if (q.node === n) return false;
+    if (q.route && q.route.indexOf(n) >= 0) return false;
+  }
+  return true;
+}
+
+function startWalk(id, dest) {
+  const p = pos[id];
+  const from = (p.route && p.route.length) ? p.route[0] : p.node;
+  const r = route(from, dest);
+  if (!r || !r.length) return false;
+  p.route = r; p.node = from; p.moving = true;
+  LIFE[id].mode = 'walk'; LIFE[id].lastDest = dest;
+  return true;
+}
+
+function onArrive(id) {
+  const p = pos[id], ai = LIFE[id];
+  const now = nowS();
+  p.moving = false;
+  if (p.node === 'seat_' + id) {
+    ai.mode = 'sit'; ai.until = now + rand(25, 90); ai.talkingTo = null;
+  } else if (p.node === 'meet_' + id) {
+    ai.mode = 'sit'; ai.until = now + rand(3, 8);
+  } else {
+    const other = DOOR_TO[p.node];
+    if (other && other !== id) { ai.mode = 'talk'; ai.until = now + rand(8, 16); ai.talkingTo = other; }
+    else { ai.mode = 'stand'; ai.until = now + rand(4, 12); ai.talkingTo = null; }
+  }
+}
+
+const SPOTS = [['rec', 2], ['mm', 2], ['n2', 2], ['w', 1], ['e', 1], ['se', 1], ['sw', 1], ['ent', 1]];
+
+function chooseDest(id) {
+  const cand = [];
+  for (const [n, w] of SPOTS) {
+    if (n !== LIFE[id].lastDest && freeNode(n, id)) cand.push([n, w]);
+  }
+  for (const o of SPR_IDS) {
+    if (o === id) continue;
+    const q = pos[o], dn = DOOR[o];
+    if (q && q.node === 'seat_' + o && freeNode(dn, id)) cand.push([dn, 2.5]);
+  }
+  if (!cand.length) return null;
+  let sum = 0; for (const c of cand) sum += c[1];
+  let r = Math.random() * sum;
+  for (const c of cand) { r -= c[1]; if (r <= 0) return c[0]; }
+  return cand[cand.length - 1][0];
+}
+
+function stepAgent(id, dt) {
+  const p = pos[id];
+  if (!p.route || !p.route.length) { p.moving = false; return; }
+  const tgt = NODE_POS[p.route[0]];
+  const dx = tgt[0] - p.x, dy = tgt[1] - p.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 1.2) {
+    p.x = tgt[0]; p.y = tgt[1]; p.node = p.route.shift();
+    if (!p.route.length) onArrive(id);
+    return;
+  }
+  const step = Math.min(d, SPEED * dt);
+  p.x += dx / d * step; p.y += dy / d * step;
+  p.dx = dx; p.dy = dy; p.moving = true;
+}
+
+function wanderTick(id, p, ai, now) {
+  const seatNode = 'seat_' + id;
+  if (ai.mode === 'sit') {
+    if (p.node !== seatNode) {                      // сидит не дома (переговорка) → пора домой
+      if (now >= ai.until) startWalk(id, seatNode);
+      return;
+    }
+    if (now < ai.until) return;                     // ещё сидим
+    if (walkers() >= MAX_WALKERS) { ai.until = now + rand(4, 12); return; }
+    const d = chooseDest(id);
+    if (!d) { ai.until = now + rand(8, 25); return; }
+    startWalk(id, d);
+  } else if (ai.mode === 'stand' || ai.mode === 'talk') {
+    if (now < ai.until) return;
+    if (Math.random() < 0.55) startWalk(id, seatNode);
+    else { const d = chooseDest(id); if (d) startWalk(id, d); else startWalk(id, seatNode); }
+  }
+  /* ai.mode === 'walk' — ждём, пока stepAgent дойдёт и вызовет onArrive */
+}
 
 function meetingOn() { return FORCE_MEET || !!(state && state.meeting && state.meeting.active); }
 
 function updatePositions(dt) {
+  const now = nowS();
+  for (const id of SPR_IDS) {
+    if (!pos[id]) initAgent(id);
+    stepAgent(id, dt);
+  }
   const on = meetingOn();
   for (const id of SPR_IDS) {
-    const p = pos[id] || (pos[id] = { x: SEATS[id].x, y: SEATS[id].y, dx: 0, dy: 0, moving: false });
-    const tg = on ? MEET[id] : SEATS[id];
-    const dx = tg.x - p.x, dy = tg.y - p.y;
-    const d = Math.hypot(dx, dy);
-    if (d > 1.5) {
-      const step = Math.min(d, SPEED * dt);
-      p.x += dx / d * step; p.y += dy / d * step;
-      p.moving = true; p.dx = dx; p.dy = dy;
-    } else if (p.moving) {
-      p.x = tg.x; p.y = tg.y; p.moving = false;
+    const p = pos[id], ai = LIFE[id];
+    const a = agentStatus(id);
+    let st = a ? (a.status || 'offline') : 'offline';
+    if (FORCE_ALL && (st === 'offline' || st === 'vacant')) st = 'waiting';
+
+    const forced = on ? ('meet_' + id)
+                      : ((st === 'working' || isReady(a)) ? ('seat_' + id) : null);
+
+    if (forced) {
+      ai.locked = true;
+      if (p.node !== forced) {
+        if (!(p.route && p.route.length && p.route[p.route.length - 1] === forced)) startWalk(id, forced);
+      } else {
+        ai.mode = 'sit';
+        ai.until = now + 600;
+      }
+      continue;
     }
+    if (ai.locked) { ai.locked = false; ai.until = now + rand(5, 20); }
+    wanderTick(id, p, ai, now);
   }
 }
 
+/* =====================  РИСОВАНИЕ  ===================== */
 function roundRect(x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -319,6 +508,22 @@ function bubble(cx, cy, dots) {
   ctx.restore();
 }
 
+/* маленькая пилюля с текстом (центр cx, cy) */
+function pill(cx, cy, text, bg, fg, border, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha == null ? 1 : alpha;
+  ctx.font = '700 10px ui-sans-serif, system-ui, Arial, sans-serif';
+  const tw = ctx.measureText(text).width;
+  const w = tw + 12, h = 16;
+  roundRect(cx - w / 2, cy - h / 2, w, h, 8);
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, cx, cy + 0.5);
+  ctx.restore();
+  return w;
+}
+
 function drawSprite(id, row, col, x, y, ax, ay, flip, alpha, filter, clipY) {
   const img = SPR[id];
   if (!img || !img.complete || !img.naturalWidth) return;
@@ -344,17 +549,44 @@ function drawSelect(x, y) {
   ctx.restore();
 }
 
+/* баблы кабинета: «чаты N» · «задачи N» (+ «готов» после завершённой задачи) */
+const BADGE_OFF = { donna: -86 };   // у Донны плашка сдвинута влево — иначе закрывает настенную табличку
+function drawBadges() {
+  for (const id of SPR_IDS) {
+    const a = agentStatus(id); if (!a) continue;
+    const s = SEATS[id];
+    const chats = a.chats || 0, tasks = a.tasks || 0;
+    const t1 = 'чаты ' + chats, t2 = 'задачи ' + tasks;
+    ctx.save();
+    ctx.font = '700 10px ui-sans-serif, system-ui, Arial, sans-serif';
+    const w1 = ctx.measureText(t1).width + 12, w2 = ctx.measureText(t2).width + 12;
+    ctx.restore();
+    const total = w1 + 4 + w2;
+    const cx = s.x + (BADGE_OFF[id] || 0);
+    const x0 = cx - total / 2, y = s.y - 96;
+    pill(x0 + w1 / 2, y, t1, 'rgba(255,253,246,.93)', chats ? '#2f2a3a' : '#6f687f', 'rgba(60,45,30,.35)', chats ? 1 : 0.88);
+    pill(x0 + w1 + 4 + w2 / 2, y, t2, 'rgba(255,253,246,.93)', tasks ? '#2f2a3a' : '#6f687f', 'rgba(60,45,30,.35)', tasks ? 1 : 0.88);
+    if (isReady(a)) {
+      pill(cx, s.y - 78, 'готов ✓', 'rgba(226,246,231,.97)', '#1c6b32', 'rgba(40,120,60,.55)', 1);
+    }
+  }
+}
+
 function drawAgents(t) {
-  const on = meetingOn();
+  // кому сейчас «говорят» — тот тоже пузырит
+  const talkedTo = new Set();
+  for (const id of SPR_IDS) {
+    const ai = LIFE[id];
+    if (ai && ai.mode === 'talk' && ai.talkingTo) talkedTo.add(ai.talkingTo);
+  }
+
   const order = SPR_IDS.slice().sort((a, b) => pos[a].y - pos[b].y);
   for (const id of order) {
-    const p = pos[id];
+    const p = pos[id], ai = LIFE[id];
     const a = agentStatus(id);
     let st = a ? (a.status || 'offline') : 'offline';
     if (FORCE_ALL && (st === 'offline' || st === 'vacant')) st = 'waiting';
-    if (st === 'vacant') continue;          // стул офис-менеджера пустует
-    // офлайн-агенты остаются на своих местах, но бледные (как в старой версии)
-    const alpha = st === 'offline' ? 0.4 : 1;
+    const alpha = st === 'offline' ? 0.7 : 1;
 
     if (p.moving) {
       let row;
@@ -362,20 +594,23 @@ function drawAgents(t) {
       else row = p.dx > 0 ? 0 : 1;
       const col = Math.floor(t * 9) % 4;
       drawSprite(id, row, col, p.x, p.y, WALK_AX, WALK_AY, false, alpha);
+    } else if (ai.mode === 'sit') {
+      const atSeat = p.node === 'seat_' + id;
+      // сидячий кадр обрезаем по дальней кромке столешницы, чтобы ноги «ушли под стол»
+      drawSprite(id, 3, 2, p.x, p.y, AX, AY, SEATS[id].flip, alpha, null, atSeat ? p.y - 4 : null);
+      if (st === 'working' && !meetingOn()) bubble(p.x + 15, p.y - 44);
+    } else if (ai.mode === 'talk') {
+      drawSprite(id, 3, 3, p.x, p.y, WALK_AX, WALK_AY, SEATS[id].flip, alpha);
+      bubble(p.x + 15, p.y - 52);
     } else {
-      // сидячий кадр обрезаем по дальней кромке столешницы: нижняя часть
-      // тела «уходит за стол» (иначе ноги рисуются поверх столешницы)
-      drawSprite(id, 3, 2, p.x, p.y, AX, AY, SEATS[id].flip, alpha, null,
-                 on ? null : p.y - 4);
-      if (!on && st === 'working') bubble(p.x + 15, p.y - 44, 3);
-      if (on) {
-        const k = Math.floor(t / 3.2) % 7;
-        if (SPR_IDS[k] === id) bubble(p.x + 15, p.y - 44, 3);
-      }
+      drawSprite(id, 3, 0, p.x, p.y, WALK_AX, WALK_AY, SEATS[id].flip, alpha);
     }
+
+    if (talkedTo.has(id) && !p.moving) bubble(p.x - 15, p.y - 52);
     if (selected === id) drawSelect(p.x, p.y);
     hotspots.push({ id, x: p.x - 24, y: p.y - 56, w: 48, h: 74 });
   }
+  drawBadges();
 }
 
 function drawInterns(t) {
@@ -411,7 +646,7 @@ function loop(ts) {
   requestAnimationFrame(loop);
   const t = ts / 1000;
   let dt = t - lastT;
-  if (dt <= 0 || dt > 0.5) dt = 0.016;
+  if (dt <= 0 || dt > 2) dt = 0.016;   // догоняем, если кадр задержался (фоновая вкладка)
   lastT = t;
   if (assetsReady) updatePositions(dt);
   render(t);
@@ -420,6 +655,7 @@ function loop(ts) {
 tickClock(); setInterval(tickClock, 1000);
 poll(); setInterval(poll, 3000);
 requestAnimationFrame(loop);
+window.__office = { pos, LIFE, NODE_POS };
 window.__officeReady = true;
 
 })();

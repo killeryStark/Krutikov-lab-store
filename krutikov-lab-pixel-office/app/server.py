@@ -229,6 +229,42 @@ def _status(age, active):
     return "offline"
 
 
+def _counts(profile, now):
+    """Живые метрики кабинета: активные чаты за сутки, задачи в работе, когда закрыта последняя."""
+    out = {"chats": 0, "tasks": 0, "done_ago": None}
+    if not profile:
+        return out
+    path = db_path(profile)
+    if not path.is_file():
+        return out
+    try:
+        con = _connect(path)
+        try:
+            out["chats"] = int(
+                con.execute(
+                    "SELECT COUNT(*) FROM sessions WHERE archived = 0 "
+                    "AND COALESCE(last_activity_at, started_at, 0) > ?",
+                    (now - 86400,),
+                ).fetchone()[0]
+            )
+            out["tasks"] = int(
+                con.execute(
+                    "SELECT COUNT(*) FROM sessions WHERE archived = 0 "
+                    "AND ended_at IS NULL "
+                    "AND COALESCE(last_activity_at, started_at, 0) > ?",
+                    (now - 86400,),
+                ).fetchone()[0]
+            )
+            row = con.execute("SELECT MAX(ended_at) FROM sessions WHERE ended_at IS NOT NULL").fetchone()
+            if row and row[0]:
+                out["done_ago"] = round(max(0.0, now - float(row[0])), 1)
+        finally:
+            con.close()
+    except sqlite3.Error:
+        pass
+    return out
+
+
 def _demo():
     """PO_DEMO=1 — локальная визуальная проверка (в продакшене не выставляется)."""
     return os.environ.get("PO_DEMO") == "1"
@@ -249,6 +285,9 @@ def build_state():
                     "source": "",
                     "ago": None,
                     "active": False,
+                    "chats": 0,
+                    "tasks": 0,
+                    "done_ago": None,
                 }
             )
             continue
@@ -257,7 +296,7 @@ def build_state():
         if s is None:
             has_db = bool(prof) and db_path(prof).is_file()
             agents.append(
-                {**a, "status": "offline", "title": "", "activity": "", "source": "", "ago": None, "active": False, "nodb": not has_db}
+                {**a, "status": "offline", "title": "", "activity": "", "source": "", "ago": None, "active": False, "nodb": not has_db, **_counts(prof, now)}
             )
             continue
         age = max(0.0, now - s["ts"])
@@ -271,6 +310,7 @@ def build_state():
                 "ago": round(age, 1),
                 "active": s["active"],
                 "nodb": False,
+                **_counts(prof, now),
             }
         )
 

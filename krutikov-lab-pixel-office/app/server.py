@@ -8,12 +8,13 @@ Hermes home is mounted at $HERMES_MOUNT (default /hermes):
   /hermes/state.db                    — default profile (Donna)
   /hermes/profiles/<profile>/state.db — named agent profiles
 
-Layout of the office (see static/index.html):
-  top row     harvey · mike · katrina · rachel · donna · louis
-  left        server room (benjamin)
-  center      interns = delegated sub-agents (children of any session)
-  right       meeting room — active when a group chat is live (chat_type group…)
-  bottom      reception (office manager seat is still vacant)
+Layout of the isometric office picture (see static/index.html):
+  left corner   harvey · then mike · katrina · rachel · donna along the top row
+  right corner  louis
+  bottom left   server room (benjamin)
+  center        interns = delegated sub-agents (children of any session)
+  bottom right  meeting room — active when a group chat is live (chat_type group…)
+  bottom        reception (office manager seat is still vacant)
 """
 import json
 import os
@@ -29,7 +30,7 @@ PORT = int(os.environ.get("PORT", "3000"))
 WORKING_S = 180      # activity newer than this => "working"
 WAITING_S = 1800     # activity newer than this => "waiting", otherwise "offline"
 MEETING_S = 900      # a live group chat pulls everybody to the meeting room
-MAX_INTERNS = 6      # seats at the intern desks in the middle of the office
+MAX_INTERNS = 8      # seats at the intern desks in the middle of the office
 
 AGENTS = [
     {"id": "harvey",   "profile": "harvey-spektr",  "name": "Харви Спектер",  "role": "Стратегия и продажи"},
@@ -379,6 +380,9 @@ class Handler(BaseHTTPRequestHandler):
                 ".js": "application/javascript; charset=utf-8",
                 ".css": "text/css; charset=utf-8",
                 ".png": "image/png",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".webp": "image/webp",
                 ".svg": "image/svg+xml",
                 ".json": "application/json",
             }.get(ext, "application/octet-stream")

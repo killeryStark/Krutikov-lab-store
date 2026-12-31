@@ -352,9 +352,9 @@ function drawAgents(t) {
     const a = agentStatus(id);
     let st = a ? (a.status || 'offline') : 'offline';
     if (FORCE_ALL && (st === 'offline' || st === 'vacant')) st = 'waiting';
-    const hidden = (st === 'offline' || st === 'vacant');
-    if (hidden && !on) continue;          // пустой стул
-    const alpha = hidden ? 0.75 : 1;
+    if (st === 'vacant') continue;          // стул офис-менеджера пустует
+    // офлайн-агенты остаются на своих местах, но бледные (как в старой версии)
+    const alpha = st === 'offline' ? 0.4 : 1;
 
     if (p.moving) {
       let row;
